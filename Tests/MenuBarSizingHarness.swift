@@ -190,7 +190,7 @@ struct MenuBarSizingHarness {
             exit(1)
         }
 
-        let isolatedDefaults = UserDefaults(suiteName: "NowPlayingBar-test-\(UUID().uuidString)")!
+        let isolatedDefaults = UserDefaults(suiteName: "ImaotoBar-test-\(UUID().uuidString)")!
         let defaultSettings = AppSettings(defaults: isolatedDefaults)
         guard defaultSettings.hideStatusItemWhenNoMedia == false else {
             fputs("FAIL: hide-when-idle setting is not off by default\n", stderr)

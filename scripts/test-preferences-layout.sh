@@ -3,7 +3,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-SOURCE_FILE="$SCRIPT_DIR/../Sources/NowPlayingBar/Views/PreferencesView.swift"
+SOURCE_FILE="$SCRIPT_DIR/../Sources/ImaotoBar/UI/Preferences/PreferencesView.swift"
 
 if rg -q 'LabeledContent\("最多字符数"\)' "$SOURCE_FILE"; then
     echo 'FAIL: maximum-character controls are still constrained by Form value-column layout'

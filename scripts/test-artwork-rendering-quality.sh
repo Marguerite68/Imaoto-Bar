@@ -4,7 +4,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-ARTWORK_VIEW="$PROJECT_DIR/Sources/NowPlayingBar/Views/AlbumArtworkView.swift"
+ARTWORK_VIEW="$PROJECT_DIR/Sources/ImaotoBar/UI/Details/AlbumArtworkView.swift"
 
 high_quality_interpolation_count="$(rg -c '\.interpolation\(\.high\)' "$ARTWORK_VIEW" || true)"
 antialiasing_count="$(rg -c '\.antialiased\(true\)' "$ARTWORK_VIEW" || true)"

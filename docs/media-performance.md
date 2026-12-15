@@ -35,7 +35,7 @@
 
 ## 接入新的播放器
 
-在 `MediaSource` 添加稳定的设置标识、名称、应用标识和图标。在 `Providers/Players` 实现 `PlayerProvider` 并加入 `MediaCoordinator` 的默认列表。读取无内容时返回 nil，失败时抛出错误。可选声明播放变化通知。脚本读取可以复用 `AppleScriptRunner` 及现有字段解析，其他数据源可直接生成 `MediaInfo`。增加对应的优先级、状态和失败回退测试。
+在 `MediaSource` 添加稳定的设置标识、名称、应用标识和图标。在 `Sources/ImaotoBar/Media/Players` 实现 `PlayerProvider` 并加入 `MediaCoordinator` 的默认列表。读取无内容时返回 nil，失败时抛出错误。可选声明播放变化通知。脚本读取可以复用 `AppleScriptRunner` 及现有字段解析，其他数据源可直接生成 `MediaInfo`。增加对应的优先级、状态和失败回退测试。
 
 ## 第二轮回归（0.1.3，构建 5）
 
@@ -60,3 +60,18 @@
 - 没有重新测量整体播放功耗，不对电量或 CPU 降幅作额外承诺。Music 其他版本的窗口通知兼容性仍由低频复查兜底。
 
 先前打包的 `build/release/ImaotoBar-0.1.3-arm64.zip` 保持不变。0.1.4 的界面版本及构建号均从 Resources/Info.plist 复制到构建产物。
+
+## 第三轮工程整理（0.1.4，构建 7）
+
+应用源码已迁至 `Sources/ImaotoBar`，Swift 测试程序已迁至 `Tests`。播放器接口与 AppleScript 输出解析分开存放，解析逻辑位于 `Media/Players/MediaInfo+AppleScript.swift`。对照构建 6 的 40 个文件逐项检查，除文件归组、解析扩展拆分和测试专用偏好域更名外，运行逻辑一致。应用标识、设置键和脚本在应用包内的位置保持一致。
+
+在同一台 Mac 上分别执行 `bash scripts/measure-idle.sh`，两次均使用 Release 构建，Music、Spotify 和其他 ImaotoBar 实例均已关闭。预热 3 秒后，按 1 秒间隔记录 11 个样本。
+
+| 版本 | 10 秒内累计 CPU 时间变化 | RSS 范围 | CPU 采样范围 |
+| --- | --- | --- | --- |
+| 0.1.4（6） | 0.00 s | 60336–60384 KiB | 0.0% |
+| 0.1.4（7） | 0.00 s | 57504–59936 KiB | 0.0–0.1% |
+
+两次累计 CPU 时间在显示精度内均无变化。单次短时采样无法证明内存或能耗改善，也没有覆盖长时间播放。播放器调度与封面读写的可重复测试见上文。
+
+在项目根目录运行 `./scripts/check-all.sh` 可统一执行两个配置的构建、签名完整性检查、脚本资源逐个比对及全部 `test-*.sh` 测试。空闲采样和需手动点击的 `memory-smoke.sh` 独立执行。

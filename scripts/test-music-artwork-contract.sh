@@ -4,8 +4,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-MUSIC_SCRIPT="$PROJECT_DIR/Sources/NowPlayingBar/Resources/Scripts/ReadMusic.applescript"
-PROVIDER="$PROJECT_DIR/Sources/NowPlayingBar/Providers/Players/AppleMusicProvider.swift"
+MUSIC_SCRIPT="$PROJECT_DIR/Sources/ImaotoBar/Resources/Scripts/ReadMusic.applescript"
+PROVIDER="$PROJECT_DIR/Sources/ImaotoBar/Media/Players/AppleMusicProvider.swift"
 
 if ! rg -q '^on run argv$' "$MUSIC_SCRIPT"; then
     echo 'FAIL: Music artwork script does not accept an app-controlled cache path'

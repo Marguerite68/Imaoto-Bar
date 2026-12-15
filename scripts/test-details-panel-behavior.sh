@@ -4,7 +4,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-CONTROLLER_FILE="$PROJECT_DIR/Sources/NowPlayingBar/StatusBar/DetailsPanelController.swift"
+CONTROLLER_FILE="$PROJECT_DIR/Sources/ImaotoBar/UI/Details/DetailsPanelController.swift"
 BUILD_DIR="$PROJECT_DIR/.build/details-panel-test"
 MODULE_CACHE_DIR="$BUILD_DIR/module-cache"
 ARCHITECTURE="$(uname -m)"
@@ -39,7 +39,7 @@ swiftc \
     -vfsoverlay "$PROJECT_DIR/Resources/SwiftToolchainOverlay.yaml" \
     -module-cache-path "$MODULE_CACHE_DIR" \
     -o "$BUILD_DIR/DetailsPanelPlacementHarness" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/StatusBar/DetailsPanelPlacement.swift" \
-    "$PROJECT_DIR/scripts/DetailsPanelPlacementHarness.swift"
+    "$PROJECT_DIR/Sources/ImaotoBar/UI/Details/DetailsPanelPlacement.swift" \
+    "$PROJECT_DIR/Tests/DetailsPanelPlacementHarness.swift"
 
 "$BUILD_DIR/DetailsPanelPlacementHarness"

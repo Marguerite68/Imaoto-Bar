@@ -95,6 +95,16 @@ build/debug/ImaotoBar.app
 
 ---
 
+### 工程结构与验证
+
+应用入口为 `Sources/ImaotoBar/App/ImaotoBarApp.swift`。同一目录树下，`Core` 存放媒体模型，`Media` 负责来源选择、调度和播放器适配，`AudioQuality` 负责音质识别及 Music 窗口监听。`Infrastructure` 封装脚本执行和开机启动，`Settings` 管理偏好与本地化，`UI` 按菜单栏、详情和偏好设置分组。
+
+Swift 测试程序放在 `Tests/`。在已登录桌面会话的 Mac 上运行以下命令，可依次构建 Debug 和 Release、核对签名和脚本资源，并运行全部回归测试。测试会短暂显示测试菜单栏项与详情面板，并使用随机名称发送本机测试通知。
+
+```bash
+./scripts/check-all.sh
+```
+
 媒体采集的调度策略、测试方法及性能对比见[媒体采集回归记录](docs/media-performance.md)。
 
 ## 反馈

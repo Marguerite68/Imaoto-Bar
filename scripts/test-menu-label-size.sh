@@ -16,23 +16,12 @@ swiftc \
     -vfsoverlay "$PROJECT_DIR/Resources/SwiftToolchainOverlay.yaml" \
     -module-cache-path "$MODULE_CACHE_DIR" \
     -o "$BUILD_DIR/MenuBarSizingHarness" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Models/AppLanguage.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Models/AppSettings.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Models/AudioQuality.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Models/MediaInfo.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Models/MediaSource.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Models/StatusBarPresentation.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Providers/MediaProvider.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Providers/Players/AppleScriptRunner.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Providers/AudioQualityProvider.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Providers/MusicWindowObserver.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Providers/AppleMusicAccessibilityQualityProvider.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Managers/NowPlayingManager.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Managers/AudioQualityManager.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Utilities/MarqueeMetrics.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Utilities/MenuBarTemplateImageRenderer.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Utilities/AudioQualityBadgeAsset.swift" \
-    "$PROJECT_DIR/Sources/NowPlayingBar/Utilities/DetailsPanelLayout.swift" \
-    "$PROJECT_DIR/scripts/MenuBarSizingHarness.swift"
+    "$PROJECT_DIR/Sources/ImaotoBar"/{Core,Settings,AudioQuality}/*.swift \
+    "$PROJECT_DIR/Sources/ImaotoBar/Infrastructure/AppleScriptRunner.swift" \
+    "$PROJECT_DIR/Sources/ImaotoBar/Media"/{MediaProvider,NowPlayingManager}.swift \
+    "$PROJECT_DIR/Sources/ImaotoBar/UI/StatusBar"/{StatusBarPresentation,MarqueeMetrics,MenuBarTemplateImageRenderer}.swift \
+    "$PROJECT_DIR/Sources/ImaotoBar/UI/Components/AudioQualityBadgeAsset.swift" \
+    "$PROJECT_DIR/Sources/ImaotoBar/UI/Details/DetailsPanelLayout.swift" \
+    "$PROJECT_DIR/Tests/MenuBarSizingHarness.swift"
 
 "$BUILD_DIR/MenuBarSizingHarness"

@@ -17,7 +17,7 @@ swiftc \
     -vfsoverlay "$PROJECT_DIR/Resources/SwiftToolchainOverlay.yaml" \
     -module-cache-path "$MODULE_CACHE_DIR" \
     -o "$BUILD_DIR/AppIconShapeHarness" \
-    "$PROJECT_DIR/scripts/AppIconShapeHarness.swift"
+    "$PROJECT_DIR/Tests/AppIconShapeHarness.swift"
 
 "$BUILD_DIR/AppIconShapeHarness" "$PROJECT_DIR/Resources/Assets/AppIcon.png"
 

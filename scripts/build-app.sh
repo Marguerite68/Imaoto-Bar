@@ -20,7 +20,7 @@ fi
 SOURCE_FILES=()
 while IFS= read -r -d '' source_file; do
     SOURCE_FILES+=("$source_file")
-done < <(find "$PROJECT_DIR/Sources/NowPlayingBar" -name '*.swift' -print0)
+done < <(find "$PROJECT_DIR/Sources/ImaotoBar" -name '*.swift' -print0)
 
 mkdir -p "$MODULE_CACHE_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS"
@@ -35,7 +35,7 @@ swiftc \
 
 cp "$PROJECT_DIR/Resources/Info.plist" "$APP_DIR/Contents/Info.plist"
 cp "$PROJECT_DIR/Resources/ImaotoBar.icns" "$APP_DIR/Contents/Resources/ImaotoBar.icns"
-cp "$PROJECT_DIR"/Sources/NowPlayingBar/Resources/Scripts/*.applescript "$APP_DIR/Contents/Resources/Scripts/"
+cp "$PROJECT_DIR"/Sources/ImaotoBar/Resources/Scripts/*.applescript "$APP_DIR/Contents/Resources/Scripts/"
 cp "$PROJECT_DIR/Resources/Assets/github.svg" "$APP_DIR/Contents/Resources/Assets/github.svg"
 
 if command -v codesign >/dev/null 2>&1; then
