@@ -8,4 +8,4 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macosx13.0" \
     "$src"/Models/{AppLanguage,AppSettings,MediaInfo,MediaSource}.swift \
     "$src"/Providers/{MediaProvider,MediaCoordinator}.swift "$src"/Providers/Players/*.swift \
     scripts/MediaHarness.swift -o .build/media/test
-.build/media/test
+.build/media/test "$@"

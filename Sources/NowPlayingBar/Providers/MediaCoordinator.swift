@@ -11,6 +11,9 @@ final class MediaCoordinator: MediaProvider {
     private let settings: AppSettings
     private let players: [MediaSource: any PlayerProvider]
     private let workspace: NotificationCenter?
+    private let events: NotificationCenter
+    private var eventBatch: Task<Void, Never>?
+    private var signalled = Set<MediaSource>()
     private let isRunning: (MediaSource) -> Bool
     private var subscriptions = Set<AnyCancellable>()
     private var schedules = [MediaSource: RefreshSchedule]()
@@ -24,12 +27,14 @@ final class MediaCoordinator: MediaProvider {
     init(settings: AppSettings,
          providers: [any PlayerProvider] = [AppleMusicProvider(), SpotifyProvider()],
          workspace: NotificationCenter? = NSWorkspace.shared.notificationCenter,
+         events: NotificationCenter = DistributedNotificationCenter.default(),
          isRunning: @escaping (MediaSource) -> Bool = {
              !NSRunningApplication.runningApplications(withBundleIdentifier: $0.bundleIdentifier).isEmpty
          }) {
         self.settings = settings
         self.players = Dictionary(uniqueKeysWithValues: providers.map { ($0.source, $0) })
         self.workspace = workspace
+        self.events = events
         self.isRunning = isRunning
     }
 
@@ -51,6 +56,13 @@ final class MediaCoordinator: MediaProvider {
             .sink { [weak self] _ in self?.resync() }
             .store(in: &subscriptions)
 
+        for (source, player) in players {
+            guard let name = player.playbackNotification else { continue }
+            events.publisher(for: name).receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.playbackChanged(source) }
+                .store(in: &subscriptions)
+        }
+
         if let workspace {
             for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
                 workspace.publisher(for: name).receive(on: DispatchQueue.main)
@@ -70,6 +82,31 @@ final class MediaCoordinator: MediaProvider {
         resync()
     }
 
+    // Notifications carry no trusted metadata. Coalesce hints in a fixed window,
+    // then ask only the affected players. Never let a burst postpone a read forever.
+    private func playbackChanged(_ source: MediaSource) {
+        guard monitoring, !sleeping, isRunning(source),
+              schedules[source]?.failures ?? 0 == 0 else { return }
+        signalled.insert(source)
+        guard eventBatch == nil else { return }
+        revision += 1
+        timer?.cancel()
+        eventBatch = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled, let self else { return }
+            self.eventBatch = nil
+            for id in self.signalled { self.schedules[id]?.signal() }
+            self.signalled.removeAll()
+            self.schedule()
+        }
+    }
+
+    private func cancelBatch() {
+        eventBatch?.cancel()
+        eventBatch = nil
+        signalled.removeAll()
+    }
+
     func stopMonitoring() {
         monitoring = false
         subscriptions.removeAll()
@@ -77,6 +114,7 @@ final class MediaCoordinator: MediaProvider {
     }
 
     private func suspend() {
+        cancelBatch()
         sleeping = true
         revision += 1
         timer?.cancel()
@@ -92,6 +130,7 @@ final class MediaCoordinator: MediaProvider {
 
     func resync() {
         guard monitoring, !sleeping else { return }
+        cancelBatch()
         schedules.removeAll()
         revision += 1
         schedule()
@@ -100,7 +139,7 @@ final class MediaCoordinator: MediaProvider {
     // Only the timer is replaced. A reader already in flight finishes before its successor starts.
     private func schedule(at deadline: ContinuousClock.Instant = .now) {
         timer?.cancel()
-        guard readTask == nil else { return }
+        guard readTask == nil, eventBatch == nil else { return }
         timer = Task { [weak self] in
             if deadline > .now {
                 try? await Task.sleep(until: deadline, clock: .continuous)

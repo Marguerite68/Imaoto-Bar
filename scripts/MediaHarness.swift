@@ -23,6 +23,7 @@ struct MediaHarness {
         }
         try await checkArtwork()
         try await checkSchedule()
+        try await checkEvents()
         let line = ["spotify", "paused", "", "Song", "Artist", "", "https://example.org/a"].joined(separator: "\u{1E}")
         let parsed = try MediaInfo(scriptOutput: line, source: .spotify)
         precondition(parsed?.id == "spotify:Song|Artist|" && parsed?.artworkURL?.scheme == "https")
@@ -85,6 +86,7 @@ struct MediaHarness {
 
 private final class MockPlayer: PlayerProvider {
     let source: MediaSource
+    let playbackNotification: Notification.Name? = Notification.Name(UUID().uuidString)
     var calls = 0
     var result: MediaInfo?
     var error: MediaReadError?
@@ -116,6 +118,53 @@ extension MediaHarness {
             precondition(ContinuousClock.now < limit, "condition timed out")
             try await Task.sleep(for: .milliseconds(10))
         }
+    }
+
+    static func checkEvents() async throws {
+        let music = MockPlayer(.appleMusic)
+        let events: NotificationCenter = CommandLine.arguments.contains("--distributed")
+            ? DistributedNotificationCenter.default() : NotificationCenter()
+        let coordinator = MediaCoordinator(settings: AppSettings(transientDisplayMode: .title),
+                                           providers: [music], workspace: nil, events: events) { _ in true }
+        music.result = track(.appleMusic, .paused)
+        var published: [MediaInfo?] = []
+        coordinator.onMediaChanged = { published.append($0) }
+        coordinator.startMonitoring()
+        defer { coordinator.stopMonitoring() }
+        try await waitUntil { published.count == 1 }
+        music.result = track(.appleMusic, .playing)
+        let start = ContinuousClock.now
+        for _ in 0..<12 {
+            if let distributed = events as? DistributedNotificationCenter {
+                distributed.postNotificationName(music.playbackNotification!, object: nil, userInfo: nil, deliverImmediately: true)
+            } else {
+                events.post(name: music.playbackNotification!, object: nil)
+            }
+        }
+        try await waitUntil { published.count == 2 }
+        let elapsed = start.duration(to: .now)
+        try await Task.sleep(for: .milliseconds(1100))
+        precondition(music.calls == 2 && published.last! == music.result)
+        print("PASS: 12 hints, one additional read, mock transition in \(elapsed)")
+
+        var schedule = RefreshSchedule()
+        let now = ContinuousClock.now
+        schedule.success(track(.appleMusic, .paused), at: now)
+        schedule.signal()
+        schedule.success(music.result, at: now)
+        var calls = 0
+        while schedule.deadline <= now + .seconds(240) {
+            calls += 1
+            schedule.success(music.result, at: schedule.deadline)
+        }
+        precondition(calls == 24)
+        schedule.success(track(.appleMusic, .paused), at: now + .seconds(250))
+        precondition(schedule.deadline == now + .seconds(253))
+        schedule.signal()
+        schedule.success(music.result, at: now + .seconds(251))
+        schedule.success(music.result, at: now + .seconds(851))
+        precondition(schedule.deadline == now + .seconds(852))
+        print("PASS: 24 scheduled checks in 240 simulated seconds, fallback on missed event or expiry")
     }
 
     static func checkSchedule() async throws {

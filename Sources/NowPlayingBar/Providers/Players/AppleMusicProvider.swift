@@ -1,6 +1,7 @@
 import Foundation
 
 final class AppleMusicProvider: PlayerProvider {
+    let playbackNotification: Notification.Name? = Notification.Name("com.apple.Music.playerInfo")
     let source = MediaSource.appleMusic
     private let directory: URL
     private let run: ([String]) async throws -> String

@@ -1,6 +1,7 @@
 import Foundation
 
 struct SpotifyProvider: PlayerProvider {
+    let playbackNotification: Notification.Name? = Notification.Name("com.spotify.client.PlaybackStateChanged")
     let source = MediaSource.spotify
 
     func read() async throws -> MediaInfo? {
