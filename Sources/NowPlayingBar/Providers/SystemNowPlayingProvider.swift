@@ -31,28 +31,26 @@ final class SystemNowPlayingProvider: MediaProvider {
     }
 
     func currentMedia() async -> MediaInfo? {
-        var pausedCandidate: MediaInfo?
-
-        for source in orderedSources where isApplicationRunning(source.bundleIdentifier) {
+        await Self.select(settings.mediaSourcePriority) { id in
+            guard let source = self.sourcesByIdentifier[id],
+                  self.isApplicationRunning(source.bundleIdentifier) else { return nil }
             do {
-                guard let mediaInfo = try await readMedia(from: source) else { continue }
-
-                if mediaInfo.playbackState == .playing {
-                    return mediaInfo
-                }
-                if pausedCandidate == nil {
-                    pausedCandidate = mediaInfo
-                }
+                return try await self.readMedia(from: source)
             } catch {
-                logger.error("Failed to read \(source.bundleIdentifier, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                self.logger.error("Failed to read \(source.bundleIdentifier, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                return nil
             }
         }
-
-        return pausedCandidate
     }
 
-    private var orderedSources: [ScriptMediaSource] {
-        settings.mediaSourcePriority.compactMap { sourcesByIdentifier[$0] }
+    static func select(_ order: [MediaSource], read: (MediaSource) async -> MediaInfo?) async -> MediaInfo? {
+        var pausedCandidate: MediaInfo?
+        for id in order {
+            guard let info = await read(id) else { continue }
+            if info.playbackState == .playing { return info }
+            if pausedCandidate == nil { pausedCandidate = info }
+        }
+        return pausedCandidate
     }
 
     func startMonitoring() {
