@@ -130,7 +130,10 @@ final class StatusBarPresentationObserver {
         let qualityPublisher = audioQualityManager?.$quality
             .eraseToAnyPublisher()
             ?? Just<VerifiedAudioQuality?>(nil).eraseToAnyPublisher()
-        let playback = Publishers.CombineLatest(manager.$mediaInfo, qualityPublisher)
+        let visibleMedia = manager.$mediaInfo.removeDuplicates { a, b in
+            a?.id == b?.id && a?.menuBarText == b?.menuBarText && a?.playbackState == b?.playbackState
+        }
+        let playback = Publishers.CombineLatest(visibleMedia, qualityPublisher.removeDuplicates { $0?.tier == $1?.tier })
 
         let presentationPublisher = Publishers.CombineLatest3(
             playback,

@@ -4,7 +4,8 @@ import Foundation
 
 actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
     nonisolated let identifier = "apple-music-accessibility"
-    private var createdBackgroundWindow = false
+    private var managedWindow: (pid: pid_t, id: Int, origin: String)?
+    private var nextRecovery = ContinuousClock.now
 
     func currentQuality(for mediaInfo: MediaInfo) async -> AudioQualityProviderResult {
         guard mediaInfo.application == .appleMusic else {
@@ -22,34 +23,32 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
             return .unavailable(.providerUnavailable)
         }
 
-        let providerIdentifier = identifier
-        let initialResult = await Task.detached(priority: .utility) {
-            Self.scanMusicPlaybackControls(
-                processIdentifier: processIdentifier,
-                providerIdentifier: providerIdentifier
-            )
+        if managedWindow?.pid != processIdentifier { managedWindow = nil }
+        let result = Self.scanMusicPlaybackControls(processIdentifier: processIdentifier, providerIdentifier: identifier)
+        guard result == .unavailable(.providerUnavailable), !Task.isCancelled,
+              ContinuousClock.now >= nextRecovery else { return result }
+        nextRecovery = .now + .seconds(30)
+        // Finish acquiring the window identity even if the requesting track changes.
+        let token = await Task {
+            try? await AppleScriptRunner.run("EnsureMusicQualityWindow")
         }.value
-        let canRecoverByCreatingPlaybackWindow = initialResult == .unavailable(.providerUnavailable)
-            || initialResult == .unavailable(.noPlaybackEvidence)
-        guard canRecoverByCreatingPlaybackWindow,
-              await AppleMusicQualityWindowKeeper.createWindowIfMissing() else {
-            return initialResult
+        guard let fields = token?.split(separator: "|"), fields.count == 2,
+              ["new", "hidden"].contains(String(fields[0])), let id = Int(fields[1]),
+              await MainActor.run(body: { Self.musicProcessIdentifier() }) == processIdentifier else {
+            return result
         }
-        createdBackgroundWindow = true
-
-        try? await Task.sleep(for: .milliseconds(150))
-        return await Task.detached(priority: .utility) {
-            Self.scanMusicPlaybackControls(
-                processIdentifier: processIdentifier,
-                providerIdentifier: providerIdentifier
-            )
-        }.value
+        managedWindow = (processIdentifier, id, String(fields[0]))
+        return result
     }
 
     func stopMonitoring() async {
-        guard createdBackgroundWindow else { return }
-        await AppleMusicQualityWindowKeeper.closeMinimizedWindow()
-        createdBackgroundWindow = false
+        guard let window = managedWindow else { return }
+        managedWindow = nil
+        nextRecovery = .now
+        guard await MainActor.run(body: { Self.musicProcessIdentifier() }) == window.pid else { return }
+        _ = await Task {
+            try? await AppleScriptRunner.run("CloseMusicQualityWindow", arguments: [String(window.id), window.origin])
+        }.value
     }
 
     @MainActor
@@ -64,13 +63,15 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
         providerIdentifier: String
     ) -> AudioQualityProviderResult {
         let application = AXUIElementCreateApplication(processIdentifier)
+        AXUIElementSetMessagingTimeout(application, 0.4)
         guard let windows = arrayAttribute(kAXWindowsAttribute as CFString, of: application),
               !windows.isEmpty else {
             return .unavailable(.providerUnavailable)
         }
 
-        let playbackWindows = windows.filter {
-            booleanAttribute(kAXMainAttribute as CFString, of: $0) == true
+        let playbackWindows = windows.lazy.filter {
+            guard !Task.isCancelled else { return false }
+            return booleanAttribute(kAXMainAttribute as CFString, of: $0) == true
                 || booleanAttribute(kAXMinimizedAttribute as CFString, of: $0) == true
         }
         guard !playbackWindows.isEmpty else {
@@ -112,7 +113,7 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
         var cursor = 0
         var strings: [String] = []
 
-        while cursor < queue.count, cursor < maximumElements {
+        while !Task.isCancelled, cursor < queue.count, cursor < maximumElements {
             let (element, depth) = queue[cursor]
             cursor += 1
 
@@ -140,7 +141,7 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
                   let children = arrayAttribute(kAXChildrenAttribute as CFString, of: element) else {
                 continue
             }
-            queue.append(contentsOf: children.map { ($0, depth + 1) })
+            queue.append(contentsOf: children.prefix(maximumElements - queue.count).map { ($0, depth + 1) })
         }
 
         return strings
@@ -278,75 +279,5 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
             return nil
         }
         return CGRect(origin: position, size: size)
-    }
-}
-
-private enum AppleMusicQualityWindowKeeper {
-    static func createWindowIfMissing() async -> Bool {
-        guard let scriptURL = Bundle.main.url(
-            forResource: "EnsureMusicQualityWindow",
-            withExtension: "applescript",
-            subdirectory: "Scripts"
-        ) else {
-            return false
-        }
-
-        return await Task.detached(priority: .utility) {
-            let process = Process()
-            let output = Pipe()
-            let errors = Pipe()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = [scriptURL.path]
-            process.standardOutput = output
-            process.standardError = errors
-
-            do {
-                try process.run()
-            } catch {
-                return false
-            }
-
-            let outputData = output.fileHandleForReading.readDataToEndOfFile()
-            _ = errors.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0,
-                  let result = String(data: outputData, encoding: .utf8)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines) else {
-                return false
-            }
-            return result == "created"
-        }.value
-    }
-
-    static func closeMinimizedWindow() async {
-        guard let scriptURL = Bundle.main.url(
-            forResource: "CloseMusicQualityWindow",
-            withExtension: "applescript",
-            subdirectory: "Scripts"
-        ) else {
-            return
-        }
-        _ = await run(scriptURL: scriptURL)
-    }
-
-    private static func run(scriptURL: URL) async -> String? {
-        await Task.detached(priority: .utility) {
-            let process = Process()
-            let output = Pipe()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = [scriptURL.path]
-            process.standardOutput = output
-            process.standardError = Pipe()
-            do {
-                try process.run()
-            } catch {
-                return nil
-            }
-            let outputData = output.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else { return nil }
-            return String(data: outputData, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-        }.value
     }
 }

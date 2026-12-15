@@ -5,6 +5,7 @@ import OSLog
 @MainActor
 final class MediaCoordinator: MediaProvider {
     let identifier = "media-coordinator"
+    var onIssuesChanged: (([MediaSource: MediaIssue]) -> Void)?
     var onMediaChanged: ((MediaInfo?) -> Void)?
 
     private let logger = Logger(subsystem: "com.marguerite.imaotobar", category: "NowPlaying")
@@ -185,6 +186,12 @@ final class MediaCoordinator: MediaProvider {
         guard version == revision, !Task.isCancelled else { return }
         // Re-read a previously masked lower-priority player when it becomes relevant again.
         schedules = schedules.filter { visited.contains($0.key) }
+        onIssuesChanged?(schedules.compactMapValues { $0.issue })
+        if selected == nil, let previous = lastPublishedMedia,
+           let state = schedules[previous.application], state.failures == 1,
+           state.issue == .timeout || state.issue == .failed {
+            return
+        }
         if selected != lastPublishedMedia {
             lastPublishedMedia = selected
             onMediaChanged?(selected)

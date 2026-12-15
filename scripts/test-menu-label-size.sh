@@ -23,6 +23,7 @@ swiftc \
     "$PROJECT_DIR/Sources/NowPlayingBar/Models/MediaSource.swift" \
     "$PROJECT_DIR/Sources/NowPlayingBar/Models/StatusBarPresentation.swift" \
     "$PROJECT_DIR/Sources/NowPlayingBar/Providers/MediaProvider.swift" \
+    "$PROJECT_DIR/Sources/NowPlayingBar/Providers/Players/AppleScriptRunner.swift" \
     "$PROJECT_DIR/Sources/NowPlayingBar/Providers/AudioQualityProvider.swift" \
     "$PROJECT_DIR/Sources/NowPlayingBar/Providers/AppleMusicAccessibilityQualityProvider.swift" \
     "$PROJECT_DIR/Sources/NowPlayingBar/Managers/NowPlayingManager.swift" \

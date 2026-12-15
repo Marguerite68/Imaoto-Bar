@@ -116,6 +116,13 @@ final class MarqueeLayerView: NSView {
         }
     }
 
+    func clear() {
+        stopAndReset()
+        renderState = nil
+        templateRenderState = nil
+        textImageView.image = nil
+    }
+
     func stopAndReset() {
         textImageView.layer?.removeAnimation(forKey: Self.animationKey)
         CATransaction.begin()
@@ -161,6 +168,12 @@ final class MarqueeLayerView: NSView {
 @MainActor
 final class StatusItemContentView: NSView {
     private let iconView = NSImageView()
+    private var iconName: String?
+
+    func clear() {
+        marqueeView.clear()
+        qualityBadgeView.update(tier: nil)
+    }
     private let marqueeView = MarqueeLayerView()
     private let qualityBadgeView = QualityBadgeNSView()
 
@@ -210,12 +223,12 @@ final class StatusItemContentView: NSView {
     }
 
     func update(with presentation: StatusBarPresentation) {
-        let image = NSImage(
-            systemSymbolName: presentation.iconName,
-            accessibilityDescription: "ImaotoBar"
-        )
-        image?.isTemplate = true
-        iconView.image = image
+        if iconName != presentation.iconName {
+            iconName = presentation.iconName
+            let image = NSImage(systemSymbolName: presentation.iconName, accessibilityDescription: "ImaotoBar")
+            image?.isTemplate = true
+            iconView.image = image
+        }
         qualityBadgeView.update(tier: presentation.qualityBadge)
         marqueeView.isHidden = presentation.title.isEmpty
         marqueeView.update(with: presentation)

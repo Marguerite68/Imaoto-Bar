@@ -4,6 +4,10 @@ import SwiftUI
 
 @MainActor
 final class DetailsPanelController: NSObject {
+    private let manager: NowPlayingManager
+    private let settings: AppSettings
+    private let audioQualityManager: AudioQualityManager
+    private var hostingView: NSView?
     private var contentSize: NSSize
     private let panel: NSPanel
     private var sizeCancellable: AnyCancellable?
@@ -15,6 +19,9 @@ final class DetailsPanelController: NSObject {
         settings: AppSettings,
         audioQualityManager: AudioQualityManager
     ) {
+        self.manager = manager
+        self.settings = settings
+        self.audioQualityManager = audioQualityManager
         contentSize = DetailsPanelLayout.contentSize(
             for: manager.mediaInfo,
             recognitionEnabled: settings.audioQualityRecognitionEnabled
@@ -36,16 +43,6 @@ final class DetailsPanelController: NSObject {
         materialView.layer?.cornerCurve = .continuous
         materialView.layer?.masksToBounds = true
 
-        let hostingView = NSHostingView(
-            rootView: NowPlayingDetailsView(
-                manager: manager,
-                settings: settings,
-                audioQualityManager: audioQualityManager
-            )
-        )
-        hostingView.frame = materialView.bounds
-        hostingView.autoresizingMask = [.width, .height]
-        materialView.addSubview(hostingView)
         panel.contentView = materialView
         panel.isReleasedWhenClosed = false
         panel.isFloatingPanel = true
@@ -59,6 +56,21 @@ final class DetailsPanelController: NSObject {
         panel.level = .popUpMenu
         panel.collectionBehavior = [.transient, .stationary, .fullScreenAuxiliary]
 
+    }
+
+    private func attachContent() {
+        guard hostingView == nil, let materialView = panel.contentView else { return }
+        let hostingView = NSHostingView(
+            rootView: NowPlayingDetailsView(
+                manager: manager,
+                settings: settings,
+                audioQualityManager: audioQualityManager
+            )
+        )
+        hostingView.frame = materialView.bounds
+        hostingView.autoresizingMask = [.width, .height]
+        materialView.addSubview(hostingView)
+        self.hostingView = hostingView
         sizeCancellable = Publishers.CombineLatest3(
             manager.$mediaInfo,
             settings.$audioQualityRecognitionEnabled,
@@ -112,6 +124,9 @@ final class DetailsPanelController: NSObject {
 
     func close() {
         panel.orderOut(nil)
+        sizeCancellable = nil
+        hostingView?.removeFromSuperview()
+        hostingView = nil
         removeMouseMonitors()
     }
 
@@ -121,6 +136,7 @@ final class DetailsPanelController: NSObject {
             return
         }
 
+        attachContent()
         let buttonFrameInWindow = button.convert(button.bounds, to: nil)
         let buttonFrame = statusBarWindow.convertToScreen(buttonFrameInWindow)
 

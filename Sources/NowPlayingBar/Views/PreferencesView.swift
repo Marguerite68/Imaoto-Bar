@@ -22,6 +22,7 @@ struct PreferencesView: View {
 
             case .general:
                 GeneralPreferencesView(
+                    issues: manager.issues,
                     settings: settings,
                     launchAtLoginManager: launchAtLoginManager
                 )
@@ -341,6 +342,7 @@ private struct DisplayPreferencesView: View {
 }
 
 private struct GeneralPreferencesView: View {
+    let issues: [MediaSource: MediaIssue]
     @ObservedObject var settings: AppSettings
     @ObservedObject var launchAtLoginManager: LaunchAtLoginManager
 
@@ -376,6 +378,7 @@ private struct GeneralPreferencesView: View {
                     ) { index, source in
                         MediaSourcePriorityRow(
                             source: source,
+                            issue: issues[source],
                             priority: index + 1
                         )
                         .listRowInsets(
@@ -397,6 +400,9 @@ private struct GeneralPreferencesView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .frame(height: CGFloat(settings.mediaSourcePriority.count) * 32)
 
+                if issues.values.contains(.permission) {
+                    Link(L10n.text(.openAutomation), destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
+                }
                 Text(L10n.text(.mediaPriorityHint))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -412,6 +418,7 @@ private struct GeneralPreferencesView: View {
 
 private struct MediaSourcePriorityRow: View {
     let source: MediaSource
+    let issue: MediaIssue?
     let priority: Int
 
     var body: some View {
@@ -424,7 +431,11 @@ private struct MediaSourcePriorityRow: View {
 
             Spacer()
 
-            if applicationURL == nil {
+            if let issue {
+                Text(issue.message)
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            } else if applicationURL == nil {
                 Text(L10n.text(.notInstalled))
                     .font(.caption2)
                     .foregroundStyle(.secondary)

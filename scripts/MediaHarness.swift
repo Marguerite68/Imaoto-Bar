@@ -216,10 +216,24 @@ extension MediaHarness {
         settings.mediaSourcePriority = [.spotify, .appleMusic]
         try await waitUntil { published.count == 3 }
         precondition(published.last! == spotify.result)
+        var issues: [MediaSource: MediaIssue] = [:]
+        coordinator.onIssuesChanged = { issues = $0 }
         spotify.error = .timeout
         coordinator.resync()
         try await waitUntil { published.count == 4 }
         precondition(published.last! == music.result)
+        precondition(issues[.spotify] == .timeout)
+        spotify.error = .permissionDenied
+        coordinator.resync()
+        try await waitUntil { issues[.spotify] == .permission }
+        spotify.error = nil
+        spotify.result = nil
+        coordinator.resync()
+        try await waitUntil { issues.isEmpty }
+        music.error = .timeout
+        coordinator.resync()
+        try await waitUntil { issues[.appleMusic] == .timeout }
+        precondition(published.count == 4 && published.last! == music.result)
         center.post(name: NSWorkspace.willSleepNotification, object: nil)
         let beforeSleep = checks
         try await Task.sleep(for: .milliseconds(1150))

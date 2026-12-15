@@ -387,6 +387,47 @@ struct MenuBarSizingHarness {
             exit(1)
         }
 
+        await backgroundQualityManager.stopMonitoring()
+        await pauseQualityManager.stopMonitoring()
+
+        let probe = QualityProbe(value: losslessQuality)
+        let feed = HarnessMediaProvider()
+        let player = NowPlayingManager(provider: feed)
+        let options = AppSettings(transientDisplayMode: .title, audioQualityRecognitionEnabled: true)
+        var authorized = false
+        let detector = AudioQualityManager(mediaManager: player, settings: options, provider: probe,
+                                           isAccessibilityTrusted: { authorized })
+        feed.publish(mediaInfo)
+        await detector.refresh()
+        precondition(detector.unavailableReason == .accessibilityPermissionRequired)
+        let deniedCalls = await probe.calls
+        precondition(deniedCalls == 0)
+        authorized = true
+        await detector.refresh()
+        try? await Task.sleep(for: .milliseconds(800))
+        let afterRetry = await probe.calls
+        precondition(afterRetry == 2 && detector.quality == losslessQuality)
+        try? await Task.sleep(for: .milliseconds(1100))
+        let afterSuccess = await probe.calls
+        precondition(afterSuccess == 2)
+        feed.publish(mediaInfo.replacingPlaybackState(with: .paused))
+        await detector.refresh()
+        precondition(detector.quality == losslessQuality)
+        feed.publish(MediaInfo(id: "spotify:test", title: "Test", artist: nil, album: nil,
+                               application: .spotify, playbackState: .playing))
+        await detector.refresh()
+        precondition(detector.quality == nil && detector.unavailableReason == .unsupportedSource)
+        let inactiveCalls = await probe.calls
+        precondition(inactiveCalls == 2)
+        feed.publish(nextTrack)
+        await probe.waitForScan()
+        feed.publish(mediaInfo)
+        await probe.release()
+        try? await Task.sleep(for: .milliseconds(100))
+        precondition(detector.quality == nil)
+        await detector.stopMonitoring()
+        print("PASS: quality permission, retry, steady playback, pause, source switch and stale scan")
+
         settings.hideStatusItemWhenNoMedia = true
         guard observedPresentation?.isHidden == true else {
             fputs("FAIL: live hide-when-idle setting used a stale value\n", stderr)
@@ -479,6 +520,7 @@ private actor PlaybackStateAudioQualityProvider: AudioQualityProvider {
 @MainActor
 private final class HarnessMediaProvider: MediaProvider {
     let identifier = "harness"
+    var onIssuesChanged: (([MediaSource: MediaIssue]) -> Void)?
     var onMediaChanged: ((MediaInfo?) -> Void)?
 
     func currentMedia() async -> MediaInfo? { nil }
@@ -487,5 +529,35 @@ private final class HarnessMediaProvider: MediaProvider {
 
     func publish(_ mediaInfo: MediaInfo?) {
         onMediaChanged?(mediaInfo)
+    }
+}
+
+private actor QualityProbe: AudioQualityProvider {
+    let identifier = "test"
+    let value: VerifiedAudioQuality
+    private(set) var calls = 0
+    private var pending: CheckedContinuation<Void, Never>?
+    init(value: VerifiedAudioQuality) { self.value = value }
+
+    func currentQuality(for mediaInfo: MediaInfo) async -> AudioQualityProviderResult {
+        calls += 1
+        if calls == 3 {
+            await withCheckedContinuation { pending = $0 }
+            return .verified(value)
+        }
+        return calls == 2 ? .verified(value) : .unavailable(.providerUnavailable)
+    }
+
+    func waitForScan() async {
+        let limit = ContinuousClock.now + .seconds(2)
+        while pending == nil {
+            precondition(ContinuousClock.now < limit)
+            await Task.yield()
+        }
+    }
+
+    func release() {
+        pending?.resume()
+        pending = nil
     }
 }

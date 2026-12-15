@@ -67,6 +67,7 @@ final class StatusBarController: NSObject, ObservableObject {
 
         statusItem.isVisible = !presentation.isHidden
         if presentation.isHidden {
+            statusItemContentView.clear()
             detailsPanel.close()
             return
         }

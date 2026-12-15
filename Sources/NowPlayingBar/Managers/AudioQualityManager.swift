@@ -1,6 +1,6 @@
 import ApplicationServices
 import Combine
-import Foundation
+import AppKit
 
 @MainActor
 final class AudioQualityManager: ObservableObject {
@@ -11,7 +11,12 @@ final class AudioQualityManager: ObservableObject {
     private let isAccessibilityTrusted: () -> Bool
     private let settings: AppSettings
     private weak var mediaManager: NowPlayingManager?
-    private var monitoringTask: Task<Void, Never>?
+    private var work: Task<Void, Never>?
+    private var timer: Task<Void, Never>?
+    private var sleeping = false
+    private var stopped = false
+    private var retries = 0
+    private static let retryDelays: [Duration] = [.milliseconds(500), .milliseconds(1500), .seconds(3)]
     private var cancellables = Set<AnyCancellable>()
     private var verifiedMediaID: String?
 
@@ -26,27 +31,29 @@ final class AudioQualityManager: ObservableObject {
         self.provider = provider
         self.isAccessibilityTrusted = isAccessibilityTrusted
 
-        settings.$audioQualityRecognitionEnabled
-            .removeDuplicates()
+        settings.$audioQualityRecognitionEnabled.removeDuplicates()
             .sink { [weak self] enabled in
-                self?.recognitionSettingChanged(enabled)
-            }
-            .store(in: &cancellables)
+                guard let self else { return }
+                self.restart(enabled: enabled, media: self.mediaManager?.mediaInfo)
+            }.store(in: &cancellables)
 
         mediaManager.$mediaInfo
+            .removeDuplicates { $0?.id == $1?.id && $0?.playbackState == $1?.playbackState }
             .dropFirst()
-            .removeDuplicates()
-            .sink { [weak self] mediaInfo in
-                guard let self else { return }
-                if self.verifiedMediaID != mediaInfo?.id {
-                    self.quality = nil
-                    self.verifiedMediaID = nil
-                }
-                if self.settings.audioQualityRecognitionEnabled {
-                    Task { await self.refresh() }
-                }
-            }
-            .store(in: &cancellables)
+            .sink { [weak self] media in
+                guard let self, self.settings.audioQualityRecognitionEnabled else { return }
+                self.restart(enabled: true, media: media)
+            }.store(in: &cancellables)
+
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification] {
+            workspace.publisher(for: name).receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    guard let self else { return }
+                    self.sleeping = name == NSWorkspace.willSleepNotification
+                    self.restart(enabled: self.settings.audioQualityRecognitionEnabled, media: self.mediaManager?.mediaInfo)
+                }.store(in: &cancellables)
+        }
     }
 
     func setRecognitionEnabled(_ enabled: Bool, promptForPermission: Bool) {
@@ -61,80 +68,97 @@ final class AudioQualityManager: ObservableObject {
             ] as CFDictionary
             _ = AXIsProcessTrustedWithOptions(options)
         }
-        if enabled {
-            Task { await refresh() }
+    }
+
+    private func restart(enabled: Bool, media: MediaInfo?) {
+        guard !stopped else { return }
+        timer?.cancel()
+        timer = nil
+        retries = 0
+        if !enabled || media?.id != verifiedMediaID {
+            clearQuality()
+        }
+        let releaseWindow = !enabled || media?.application != .appleMusic
+        let inactive = !enabled || sleeping || media?.application != .appleMusic || media?.playbackState != .playing
+        if inactive {
+            setReason(enabled && media?.application == .spotify ? .unsupportedSource : .noCurrentMedia)
+        }
+        // A cancelled AX request may still be returning. Serialize cleanup and the next read.
+        let prior = work
+        prior?.cancel()
+        work = Task { [weak self, provider] in
+            await prior?.value
+            guard !Task.isCancelled else { return }
+            if inactive {
+                if releaseWindow { await provider.stopMonitoring() }
+            } else {
+                await self?.scan()
+            }
         }
     }
 
     func refresh() async {
-        guard settings.audioQualityRecognitionEnabled else {
-            quality = nil
-            verifiedMediaID = nil
-            return
-        }
-        guard isAccessibilityTrusted() else {
-            publish(.unavailable(.accessibilityPermissionRequired))
-            return
-        }
-        guard let mediaInfo = mediaManager?.mediaInfo else {
-            publish(.unavailable(.noCurrentMedia))
-            return
-        }
-        let result = await provider.currentQuality(for: mediaInfo)
-        guard mediaManager?.mediaInfo == mediaInfo,
-              settings.audioQualityRecognitionEnabled else {
-            return
-        }
-        publish(result)
+        restart(enabled: settings.audioQualityRecognitionEnabled, media: mediaManager?.mediaInfo)
+        await work?.value
     }
 
-    private func recognitionSettingChanged(_ enabled: Bool) {
-        monitoringTask?.cancel()
-        monitoringTask = nil
-
-        guard enabled else {
-            quality = nil
-            verifiedMediaID = nil
-            unavailableReason = .noCurrentMedia
-            Task { await provider.stopMonitoring() }
+    private func scan() async {
+        guard !stopped, !sleeping, settings.audioQualityRecognitionEnabled,
+              let media = mediaManager?.mediaInfo, media.application == .appleMusic,
+              media.playbackState == .playing else { return }
+        guard isAccessibilityTrusted() else {
+            clearQuality()
+            setReason(.accessibilityPermissionRequired)
+            schedule(after: .seconds(5))
             return
         }
-
-        monitoringTask = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self else { return }
-                await self.refresh()
-                do {
-                    try await Task.sleep(for: .seconds(1))
-                } catch {
-                    return
-                }
+        let result = await provider.currentQuality(for: media)
+        guard !Task.isCancelled, !stopped, !sleeping, settings.audioQualityRecognitionEnabled,
+              mediaManager?.mediaInfo?.id == media.id else { return }
+        switch result {
+        case .verified(let value):
+            verifiedMediaID = media.id
+            if quality != value { quality = value }
+            setReason(.noCurrentMedia)
+            retries = 0
+            schedule(after: .seconds(30))
+        case .unavailable(let reason):
+            if reason != .providerUnavailable && reason != .noCurrentMedia { clearQuality() }
+            setReason(reason)
+            if reason == .accessibilityPermissionRequired {
+                schedule(after: .seconds(5))
+            } else if retries < Self.retryDelays.count {
+                schedule(after: Self.retryDelays[retries])
+                retries += 1
+            } else {
+                schedule(after: .seconds(30))
             }
         }
+    }
+
+    private func schedule(after delay: Duration) {
+        timer = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.work = Task { [weak self] in await self?.scan() }
+        }
+    }
+
+    private func clearQuality() {
+        verifiedMediaID = nil
+        if quality != nil { quality = nil }
+    }
+
+    private func setReason(_ reason: AudioQualityUnavailableReason) {
+        if unavailableReason != reason { unavailableReason = reason }
     }
 
     func stopMonitoring() async {
-        monitoringTask?.cancel()
-        monitoringTask = nil
+        stopped = true
+        cancellables.removeAll()
+        timer?.cancel()
+        work?.cancel()
+        await work?.value
         await provider.stopMonitoring()
-    }
-
-    private func publish(_ result: AudioQualityProviderResult) {
-        switch result {
-        case .verified(let quality):
-            self.quality = quality
-            verifiedMediaID = mediaManager?.mediaInfo?.id
-        case .unavailable(let reason):
-            let canReuseVerifiedQuality = quality != nil
-                && verifiedMediaID == mediaManager?.mediaInfo?.id
-                && (reason == .providerUnavailable || reason == .noCurrentMedia)
-            if canReuseVerifiedQuality {
-                unavailableReason = reason
-                return
-            }
-            quality = nil
-            verifiedMediaID = nil
-            unavailableReason = reason
-        }
     }
 }

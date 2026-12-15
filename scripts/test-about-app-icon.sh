@@ -21,9 +21,19 @@ if ! rg -q 'forInfoDictionaryKey: "CFBundleShortVersionString"' "$SOURCE_FILE"; 
     exit 1
 fi
 
-if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_PLIST")" != '0.1.2' ]]; then
-    echo 'FAIL: bundled short version is not 0.1.2'
+version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_PLIST")"
+if ! [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+    echo "FAIL: invalid application version $version"
     exit 1
 fi
 
-echo 'PASS: About preferences use the application icon and bundled version'
+for bundle in "$@"; do
+    for key in CFBundleShortVersionString CFBundleVersion; do
+        if [[ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$bundle/Contents/Info.plist")" != "$(/usr/libexec/PlistBuddy -c "Print :$key" "$INFO_PLIST")" ]]; then
+            echo "FAIL: $bundle $key differs from source"
+            exit 1
+        fi
+    done
+done
+
+echo "PASS: About preferences use the application icon and bundled version $version"

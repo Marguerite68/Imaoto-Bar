@@ -3,6 +3,7 @@ import Foundation
 /// A separate deadline per player keeps an unresponsive source from setting the cadence for others.
 struct RefreshSchedule {
     private(set) var media: MediaInfo?
+    private(set) var issue: MediaIssue?
     private(set) var failures = 0
     private(set) var deadline: ContinuousClock.Instant = .now
 
@@ -22,6 +23,7 @@ struct RefreshSchedule {
         }
         hasSample = true
         signalled = false
+        issue = nil
         failures = 0
         media = info
         if let verifiedUntil, verifiedUntil > now {
@@ -40,6 +42,13 @@ struct RefreshSchedule {
         hasSample = false
         signalled = false
         verifiedUntil = nil
+        switch error as? MediaReadError {
+        case .permissionDenied: issue = .permission
+        case .timeout: issue = .timeout
+        case .invalidResponse: issue = .invalidResponse
+        default: issue = .failed
+        }
+        // Never retain a playing candidate that would mask a healthy fallback.
         media = nil
         failures = min(5, failures + 1)
         let delay = (error as? MediaReadError) == .permissionDenied ? 60 : 1 << failures
