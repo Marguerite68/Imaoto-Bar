@@ -12,7 +12,7 @@ struct ImaotoBarApp: App {
     init() {
         let settings = AppSettings()
         let manager = NowPlayingManager(
-            provider: SystemNowPlayingProvider(settings: settings)
+            provider: MediaCoordinator(settings: settings)
         )
         let launchAtLoginManager = LaunchAtLoginManager()
         let audioQualityManager = AudioQualityManager(

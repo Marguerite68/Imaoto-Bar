@@ -36,7 +36,7 @@ struct NowPlayingDetailsView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    Text("\(mediaInfo.application.rawValue) · \(mediaInfo.playbackState.displayName)")
+                    Text("\(mediaInfo.application.displayName) · \(mediaInfo.playbackState.displayName)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 

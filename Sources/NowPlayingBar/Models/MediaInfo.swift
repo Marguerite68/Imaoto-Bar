@@ -1,13 +1,5 @@
 import Foundation
 
-enum MediaApplication: String, Sendable {
-    case appleMusic = "Apple Music"
-    case spotify = "Spotify"
-    case safari = "Safari"
-    case other = "Other"
-    case unknown = "Unknown"
-}
-
 enum PlaybackState: String, Sendable {
     case playing
     case paused
@@ -30,7 +22,7 @@ struct MediaInfo: Identifiable, Equatable, Sendable {
     let artist: String?
     let album: String?
     let artworkURL: URL?
-    let application: MediaApplication
+    let application: MediaSource
     let playbackState: PlaybackState
 
     init(
@@ -39,7 +31,7 @@ struct MediaInfo: Identifiable, Equatable, Sendable {
         artist: String?,
         album: String?,
         artworkURL: URL? = nil,
-        application: MediaApplication,
+        application: MediaSource,
         playbackState: PlaybackState
     ) {
         self.id = id

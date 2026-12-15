@@ -77,7 +77,7 @@ enum DetailsPanelLayout {
             (mediaInfo.title, titleFont),
             (mediaInfo.artist ?? L10n.text(.unknownArtist), bodyFont),
             (mediaInfo.album ?? "", captionFont),
-            ("\(mediaInfo.application.rawValue) · \(mediaInfo.playbackState.displayName)", captionFont),
+            ("\(mediaInfo.application.displayName) · \(mediaInfo.playbackState.displayName)", captionFont),
             (recognitionEnabled ? L10n.text(.noQualityInfo) : "", captionFont)
         ]
 
