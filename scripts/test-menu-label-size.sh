@@ -25,6 +25,7 @@ swiftc \
     "$PROJECT_DIR/Sources/NowPlayingBar/Providers/MediaProvider.swift" \
     "$PROJECT_DIR/Sources/NowPlayingBar/Providers/Players/AppleScriptRunner.swift" \
     "$PROJECT_DIR/Sources/NowPlayingBar/Providers/AudioQualityProvider.swift" \
+    "$PROJECT_DIR/Sources/NowPlayingBar/Providers/MusicWindowObserver.swift" \
     "$PROJECT_DIR/Sources/NowPlayingBar/Providers/AppleMusicAccessibilityQualityProvider.swift" \
     "$PROJECT_DIR/Sources/NowPlayingBar/Managers/NowPlayingManager.swift" \
     "$PROJECT_DIR/Sources/NowPlayingBar/Managers/AudioQualityManager.swift" \

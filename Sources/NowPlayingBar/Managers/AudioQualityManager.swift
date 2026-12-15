@@ -12,6 +12,7 @@ final class AudioQualityManager: ObservableObject {
     private let settings: AppSettings
     private weak var mediaManager: NowPlayingManager?
     private var work: Task<Void, Never>?
+    private var eventTask: Task<Void, Never>?
     private var timer: Task<Void, Never>?
     private var sleeping = false
     private var stopped = false
@@ -72,6 +73,8 @@ final class AudioQualityManager: ObservableObject {
 
     private func restart(enabled: Bool, media: MediaInfo?) {
         guard !stopped else { return }
+        eventTask?.cancel()
+        eventTask = nil
         timer?.cancel()
         timer = nil
         retries = 0
@@ -90,6 +93,7 @@ final class AudioQualityManager: ObservableObject {
             await prior?.value
             guard !Task.isCancelled else { return }
             if inactive {
+                await provider.setChangeHandler(nil)
                 if releaseWindow { await provider.stopMonitoring() }
             } else {
                 await self?.scan()
@@ -111,6 +115,9 @@ final class AudioQualityManager: ObservableObject {
             setReason(.accessibilityPermissionRequired)
             schedule(after: .seconds(5))
             return
+        }
+        await provider.setChangeHandler { [weak self] in
+            Task { @MainActor [weak self] in self?.windowChanged() }
         }
         let result = await provider.currentQuality(for: media)
         guard !Task.isCancelled, !stopped, !sleeping, settings.audioQualityRecognitionEnabled,
@@ -136,6 +143,19 @@ final class AudioQualityManager: ObservableObject {
         }
     }
 
+    private func windowChanged() {
+        guard !stopped, !sleeping, settings.audioQualityRecognitionEnabled,
+              mediaManager?.mediaInfo?.application == .appleMusic,
+              mediaManager?.mediaInfo?.playbackState == .playing,
+              eventTask == nil else { return }
+        eventTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            guard let self else { return }
+            self.eventTask = nil
+            await self.refresh()
+        }
+    }
+
     private func schedule(after delay: Duration) {
         timer = Task { [weak self] in
             do { try await Task.sleep(for: delay) } catch { return }
@@ -155,6 +175,7 @@ final class AudioQualityManager: ObservableObject {
 
     func stopMonitoring() async {
         stopped = true
+        eventTask?.cancel()
         cancellables.removeAll()
         timer?.cancel()
         work?.cancel()

@@ -4,7 +4,17 @@ import Foundation
 
 actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
     nonisolated let identifier = "apple-music-accessibility"
+    private let runScript: @Sendable (String, [String]) async throws -> String
+
+    init(runScript: @escaping @Sendable (String, [String]) async throws -> String = {
+        try await AppleScriptRunner.run($0, arguments: $1)
+    }) {
+        self.runScript = runScript
+    }
+
     private var managedWindow: (pid: pid_t, id: Int, origin: String)?
+    private var windowObserver: MusicWindowObserver?
+    private var changeHandler: (@Sendable () -> Void)?
     private var nextRecovery = ContinuousClock.now
 
     func currentQuality(for mediaInfo: MediaInfo) async -> AudioQualityProviderResult {
@@ -23,6 +33,10 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
             return .unavailable(.providerUnavailable)
         }
 
+        if let changeHandler {
+            if windowObserver == nil { windowObserver = await MusicWindowObserver() }
+            await windowObserver?.watch(processID: processIdentifier, onChange: changeHandler)
+        }
         if managedWindow?.pid != processIdentifier { managedWindow = nil }
         let result = Self.scanMusicPlaybackControls(processIdentifier: processIdentifier, providerIdentifier: identifier)
         guard result == .unavailable(.providerUnavailable), !Task.isCancelled,
@@ -30,7 +44,7 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
         nextRecovery = .now + .seconds(30)
         // Finish acquiring the window identity even if the requesting track changes.
         let token = await Task {
-            try? await AppleScriptRunner.run("EnsureMusicQualityWindow")
+            try? await runScript("EnsureMusicQualityWindow", [])
         }.value
         guard let fields = token?.split(separator: "|"), fields.count == 2,
               ["new", "hidden"].contains(String(fields[0])), let id = Int(fields[1]),
@@ -38,16 +52,27 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
             return result
         }
         managedWindow = (processIdentifier, id, String(fields[0]))
-        return result
+        nextRecovery = .now
+        guard !Task.isCancelled else { return result }
+        return Self.scanMusicPlaybackControls(processIdentifier: processIdentifier, providerIdentifier: identifier)
+    }
+
+    func setChangeHandler(_ handler: (@Sendable () -> Void)?) async {
+        changeHandler = handler
+        if handler == nil {
+            await windowObserver?.stop()
+            windowObserver = nil
+        }
     }
 
     func stopMonitoring() async {
+        await setChangeHandler(nil)
         guard let window = managedWindow else { return }
         managedWindow = nil
         nextRecovery = .now
         guard await MainActor.run(body: { Self.musicProcessIdentifier() }) == window.pid else { return }
         _ = await Task {
-            try? await AppleScriptRunner.run("CloseMusicQualityWindow", arguments: [String(window.id), window.origin])
+            try? await runScript("CloseMusicQualityWindow", [String(window.id), window.origin])
         }.value
     }
 
@@ -78,7 +103,9 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
             return .unavailable(.providerUnavailable)
         }
 
+        let deadline = ContinuousClock.now + .seconds(2)
         for window in playbackWindows.prefix(2) {
+            guard !Task.isCancelled, ContinuousClock.now < deadline else { break }
             guard let windowFrame = frame(of: window) else { continue }
             let playbackRegion = CGRect(
                 x: windowFrame.minX,
@@ -90,7 +117,8 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
                 in: window,
                 constrainedTo: playbackRegion,
                 maximumDepth: 12,
-                maximumElements: 500
+                maximumElements: 500,
+                deadline: deadline
             )
             if let quality = parseQuality(
                 from: evidence,
@@ -107,13 +135,14 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
         in root: AXUIElement,
         constrainedTo region: CGRect,
         maximumDepth: Int,
-        maximumElements: Int
+        maximumElements: Int,
+        deadline: ContinuousClock.Instant
     ) -> [String] {
         var queue: [(AXUIElement, Int)] = [(root, 0)]
         var cursor = 0
         var strings: [String] = []
 
-        while !Task.isCancelled, cursor < queue.count, cursor < maximumElements {
+        while !Task.isCancelled, ContinuousClock.now < deadline, cursor < queue.count, cursor < maximumElements {
             let (element, depth) = queue[cursor]
             cursor += 1
 

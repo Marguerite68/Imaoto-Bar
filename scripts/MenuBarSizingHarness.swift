@@ -426,7 +426,45 @@ struct MenuBarSizingHarness {
         try? await Task.sleep(for: .milliseconds(100))
         precondition(detector.quality == nil)
         await detector.stopMonitoring()
-        print("PASS: quality permission, retry, steady playback, pause, source switch and stale scan")
+        let eventSource = EventQualityProvider(value: losslessQuality)
+        let eventFeed = HarnessMediaProvider()
+        let eventMedia = NowPlayingManager(provider: eventFeed)
+        let eventDomain = "ImaotoBar.quality-tests." + UUID().uuidString
+        let eventDefaults = UserDefaults(suiteName: eventDomain)!
+        eventDefaults.set(true, forKey: "audioQualityRecognitionEnabled")
+        defer { eventDefaults.removePersistentDomain(forName: eventDomain) }
+        let eventSettings = AppSettings(defaults: eventDefaults)
+        let eventManager = AudioQualityManager(mediaManager: eventMedia, settings: eventSettings,
+                                              provider: eventSource, isAccessibilityTrusted: { true })
+        eventFeed.publish(mediaInfo)
+        await eventManager.refresh()
+        await eventSource.signal()
+        try? await Task.sleep(for: .milliseconds(350))
+        let eventCalls = await eventSource.calls
+        precondition(eventCalls == 2, "window event burst was not merged")
+        eventSettings.audioQualityRecognitionEnabled = false
+        await eventManager.refresh()
+        await eventSource.signal()
+        try? await Task.sleep(for: .milliseconds(350))
+        let disabledCalls = await eventSource.calls
+        let observing = await eventSource.observing
+        precondition(disabledCalls == 2 && !observing)
+        eventSettings.audioQualityRecognitionEnabled = true
+        await eventManager.refresh()
+        let afterEnable = await eventSource.calls
+        precondition(afterEnable == 3)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
+        try? await Task.sleep(for: .milliseconds(100))
+        await eventSource.signal()
+        try? await Task.sleep(for: .milliseconds(250))
+        let whileAsleep = await eventSource.calls
+        precondition(whileAsleep == 3)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        try? await Task.sleep(for: .milliseconds(150))
+        let afterWake = await eventSource.calls
+        precondition(afterWake == 4)
+        await eventManager.stopMonitoring()
+        print("PASS: quality permissions, retry, pause, stale scan, merged window events, disable, sleep and wake")
 
         settings.hideStatusItemWhenNoMedia = true
         guard observedPresentation?.isHidden == true else {
@@ -559,5 +597,23 @@ private actor QualityProbe: AudioQualityProvider {
     func release() {
         pending?.resume()
         pending = nil
+    }
+}
+
+private actor EventQualityProvider: AudioQualityProvider {
+    let identifier = "window-events-test"
+    let value: VerifiedAudioQuality
+    private var handler: (@Sendable () -> Void)?
+    private(set) var calls = 0
+    var observing: Bool { handler != nil }
+    init(value: VerifiedAudioQuality) { self.value = value }
+    func setChangeHandler(_ handler: (@Sendable () -> Void)?) { self.handler = handler }
+    func stopMonitoring() { handler = nil }
+    func currentQuality(for mediaInfo: MediaInfo) async -> AudioQualityProviderResult {
+        calls += 1
+        return .verified(value)
+    }
+    func signal() {
+        for _ in 0..<12 { handler?() }
     }
 }

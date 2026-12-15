@@ -42,4 +42,6 @@ if command -v codesign >/dev/null 2>&1; then
     codesign --force --sign - "$APP_DIR"
 fi
 
+# Finder displays the outer bundle directory timestamp.
+touch "$APP_DIR"
 echo "$APP_DIR"
