@@ -1,3 +1,4 @@
+if application "Spotify" is not running then return ""
 set separatorCharacter to character id 30
 
 tell application "Spotify"

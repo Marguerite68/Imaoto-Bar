@@ -1,36 +1,36 @@
 import AppKit
-import Foundation
+import Combine
 import OSLog
 
 @MainActor
 final class MediaCoordinator: MediaProvider {
-    let identifier = "system-script-providers"
+    let identifier = "media-coordinator"
     var onMediaChanged: ((MediaInfo?) -> Void)?
 
     private let logger = Logger(subsystem: "com.marguerite.imaotobar", category: "NowPlaying")
-    private let pollInterval = Duration.seconds(1)
-    private var monitoringTask: Task<Void, Never>?
-    private var lastPublishedMedia: MediaInfo?
     private let settings: AppSettings
-
     private let players: [MediaSource: any PlayerProvider]
+    private let workspace: NotificationCenter?
+    private let isRunning: (MediaSource) -> Bool
+    private var subscriptions = Set<AnyCancellable>()
+    private var schedules = [MediaSource: RefreshSchedule]()
+    private var lastPublishedMedia: MediaInfo?
+    private var monitoring = false
+    private var sleeping = false
+    private var revision = 0
+    private var readTask: Task<Void, Never>?
+    private var timer: Task<Void, Never>?
 
-    init(settings: AppSettings, providers: [any PlayerProvider] = [AppleMusicProvider(), SpotifyProvider()]) {
+    init(settings: AppSettings,
+         providers: [any PlayerProvider] = [AppleMusicProvider(), SpotifyProvider()],
+         workspace: NotificationCenter? = NSWorkspace.shared.notificationCenter,
+         isRunning: @escaping (MediaSource) -> Bool = {
+             !NSRunningApplication.runningApplications(withBundleIdentifier: $0.bundleIdentifier).isEmpty
+         }) {
         self.settings = settings
         self.players = Dictionary(uniqueKeysWithValues: providers.map { ($0.source, $0) })
-    }
-
-    func currentMedia() async -> MediaInfo? {
-        await Self.select(settings.mediaSourcePriority) { id in
-            guard let source = self.players[id],
-                  self.isApplicationRunning(id.bundleIdentifier) else { return nil }
-            do {
-                return try await source.read()
-            } catch {
-                self.logger.error("Failed to read \(id.bundleIdentifier, privacy: .public): \(error.localizedDescription, privacy: .public)")
-                return nil
-            }
-        }
+        self.workspace = workspace
+        self.isRunning = isRunning
     }
 
     static func select(_ order: [MediaSource], read: (MediaSource) async -> MediaInfo?) async -> MediaInfo? {
@@ -44,35 +44,111 @@ final class MediaCoordinator: MediaProvider {
     }
 
     func startMonitoring() {
-        guard monitoringTask == nil else { return }
+        guard !monitoring else { return }
+        monitoring = true
+        sleeping = false
+        settings.$mediaSourcePriority.removeDuplicates().dropFirst()
+            .sink { [weak self] _ in self?.resync() }
+            .store(in: &subscriptions)
 
-        monitoringTask = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self else { return }
-                let mediaInfo = await self.currentMedia()
-                self.publishIfChanged(mediaInfo)
-
-                do {
-                    try await Task.sleep(for: self.pollInterval)
-                } catch {
-                    return
-                }
+        if let workspace {
+            for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+                workspace.publisher(for: name).receive(on: DispatchQueue.main)
+                    .sink { [weak self] note in
+                        guard let self,
+                              let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                              self.players.keys.contains(where: { $0.bundleIdentifier == app.bundleIdentifier })
+                        else { return }
+                        self.resync()
+                    }.store(in: &subscriptions)
             }
+            workspace.publisher(for: NSWorkspace.willSleepNotification).receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.suspend() }.store(in: &subscriptions)
+            workspace.publisher(for: NSWorkspace.didWakeNotification).receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.wake() }.store(in: &subscriptions)
         }
+        resync()
     }
 
     func stopMonitoring() {
-        monitoringTask?.cancel()
-        monitoringTask = nil
+        monitoring = false
+        subscriptions.removeAll()
+        suspend()
     }
 
-    private func isApplicationRunning(_ bundleIdentifier: String) -> Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
+    private func suspend() {
+        sleeping = true
+        revision += 1
+        timer?.cancel()
+        timer = nil
+        readTask?.cancel()
+        schedules.removeAll()
     }
 
-    private func publishIfChanged(_ mediaInfo: MediaInfo?) {
-        guard mediaInfo != lastPublishedMedia else { return }
-        lastPublishedMedia = mediaInfo
-        onMediaChanged?(mediaInfo)
+    private func wake() {
+        sleeping = false
+        resync()
+    }
+
+    func resync() {
+        guard monitoring, !sleeping else { return }
+        schedules.removeAll()
+        revision += 1
+        schedule()
+    }
+
+    // Only the timer is replaced. A reader already in flight finishes before its successor starts.
+    private func schedule(at deadline: ContinuousClock.Instant = .now) {
+        timer?.cancel()
+        guard readTask == nil else { return }
+        timer = Task { [weak self] in
+            if deadline > .now {
+                try? await Task.sleep(until: deadline, clock: .continuous)
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.timer = nil
+            self.readTask = Task { [weak self] in await self?.refresh() }
+        }
+    }
+
+    private func refresh() async {
+        let version = revision
+        defer {
+            readTask = nil
+            if monitoring && !sleeping {
+                if version != revision || Task.isCancelled {
+                    schedule()
+                } else if let next = schedules.values.map(\.deadline).min() {
+                    schedule(at: next)
+                }
+            }
+        }
+        guard monitoring, !sleeping, !Task.isCancelled else { return }
+        var visited = Set<MediaSource>()
+        let selected = await Self.select(settings.mediaSourcePriority) { source in
+            guard version == self.revision, let player = self.players[source],
+                  self.isRunning(source) else { return nil }
+            visited.insert(source)
+            var state = self.schedules[source] ?? RefreshSchedule()
+            if state.deadline > .now { return state.media }
+            do {
+                let info = try await player.read()
+                state.success(info)
+            } catch {
+                guard !Task.isCancelled else { return nil }
+                state.failed(error)
+                self.logger.error("Failed to read \(source.rawValue, privacy: .public): \(String(describing: error), privacy: .private)")
+            }
+            guard version == self.revision else { return nil }
+            self.schedules[source] = state
+            return state.media
+        }
+        guard version == revision, !Task.isCancelled else { return }
+        // Re-read a previously masked lower-priority player when it becomes relevant again.
+        schedules = schedules.filter { visited.contains($0.key) }
+        if selected != lastPublishedMedia {
+            lastPublishedMedia = selected
+            onMediaChanged?(selected)
+        }
     }
 }

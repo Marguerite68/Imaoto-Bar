@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 @main @MainActor
@@ -21,6 +22,7 @@ struct MediaHarness {
             }
         }
         try await checkArtwork()
+        try await checkSchedule()
         let line = ["spotify", "paused", "", "Song", "Artist", "", "https://example.org/a"].joined(separator: "\u{1E}")
         let parsed = try MediaInfo(scriptOutput: line, source: .spotify)
         precondition(parsed?.id == "spotify:Song|Artist|" && parsed?.artworkURL?.scheme == "https")
@@ -78,5 +80,105 @@ struct MediaHarness {
         _ = try await player.read()
         precondition(missing?.artworkURL == nil && exports == 4)
         print("PASS: 240 reads, one export, cache eviction, track switch and missing artwork backoff")
+    }
+}
+
+private final class MockPlayer: PlayerProvider {
+    let source: MediaSource
+    var calls = 0
+    var result: MediaInfo?
+    var error: MediaReadError?
+    var hold = false
+    var pending: CheckedContinuation<Void, Never>?
+    init(_ source: MediaSource) { self.source = source }
+    @MainActor func read() async throws -> MediaInfo? {
+        precondition(pending == nil, "overlapping reads")
+        calls += 1
+        let snapshot = result
+        if hold {
+            hold = false
+            await withCheckedContinuation { pending = $0 }
+        }
+        if let error { throw error }
+        return snapshot
+    }
+
+    func release() {
+        pending?.resume()
+        pending = nil
+    }
+}
+
+extension MediaHarness {
+    private static func waitUntil(_ condition: () -> Bool) async throws {
+        let limit = ContinuousClock.now + .seconds(2)
+        while !condition() {
+            precondition(ContinuousClock.now < limit, "condition timed out")
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    static func checkSchedule() async throws {
+        let now = ContinuousClock.now
+        var schedule = RefreshSchedule()
+        schedule.success(track(.appleMusic, .paused), at: now)
+        precondition(schedule.deadline == now + .seconds(3))
+        schedule.failed(MediaReadError.timeout, at: now)
+        schedule.failed(MediaReadError.timeout, at: now)
+        precondition(schedule.deadline == now + .seconds(4))
+        schedule.failed(MediaReadError.permissionDenied, at: now)
+        precondition(schedule.deadline == now + .seconds(60))
+
+        let domain = "ImaotoBar.tests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let settings = AppSettings(defaults: defaults)
+        let music = MockPlayer(.appleMusic)
+        let spotify = MockPlayer(.spotify)
+        let center = NotificationCenter()
+        var running = false
+        var checks = 0
+        let coordinator = MediaCoordinator(settings: settings, providers: [music, spotify],
+                                            workspace: center) { _ in
+            checks += 1
+            return running
+        }
+        var published: [MediaInfo?] = []
+        coordinator.onMediaChanged = { published.append($0) }
+        coordinator.startMonitoring()
+        defer { coordinator.stopMonitoring() }
+        try await waitUntil { checks == 2 }
+        try await Task.sleep(for: .milliseconds(1150))
+        precondition(checks == 2 && music.calls == 0 && spotify.calls == 0)
+        running = true
+        music.result = track(.appleMusic, .playing)
+        spotify.result = track(.spotify, .playing)
+        music.hold = true
+        coordinator.resync()
+        try await waitUntil { music.pending != nil }
+        for _ in 0..<25 { coordinator.resync() }
+        music.result = track(.appleMusic, .paused)
+        music.release()
+        try await waitUntil { published.count == 1 }
+        precondition(music.calls == 2 && published == [spotify.result])
+        music.result = track(.appleMusic, .playing)
+        coordinator.resync()
+        try await waitUntil { published.count == 2 }
+        settings.mediaSourcePriority = [.spotify, .appleMusic]
+        try await waitUntil { published.count == 3 }
+        precondition(published.last! == spotify.result)
+        spotify.error = .timeout
+        coordinator.resync()
+        try await waitUntil { published.count == 4 }
+        precondition(published.last! == music.result)
+        center.post(name: NSWorkspace.willSleepNotification, object: nil)
+        let beforeSleep = checks
+        try await Task.sleep(for: .milliseconds(1150))
+        precondition(checks == beforeSleep)
+        running = false
+        center.post(name: NSWorkspace.didWakeNotification, object: nil)
+        try await waitUntil { published.count == 5 }
+        precondition(published.last! == nil)
+        print("PASS: idle/sleep, wake, retry, priority, fallback, stale results and coalesced refreshes")
     }
 }

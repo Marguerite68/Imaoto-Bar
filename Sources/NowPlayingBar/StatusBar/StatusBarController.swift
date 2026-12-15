@@ -142,6 +142,7 @@ final class StatusBarController: NSObject, ObservableObject {
     }
 
     @objc private func quitApplication() {
+        manager.stopMonitoring()
         Task { [audioQualityManager] in
             await audioQualityManager.stopMonitoring()
             NSApplication.shared.terminate(nil)

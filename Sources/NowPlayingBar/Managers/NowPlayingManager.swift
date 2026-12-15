@@ -15,8 +15,8 @@ final class NowPlayingManager: ObservableObject {
         provider.startMonitoring()
     }
 
-    func refresh() async {
-        receive(await provider.currentMedia())
+    func stopMonitoring() {
+        provider.stopMonitoring()
     }
 
     func resetScrolling() {

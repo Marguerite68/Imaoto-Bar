@@ -1,6 +1,6 @@
 import Foundation
 
-enum MediaReadError: Error {
+enum MediaReadError: Error, Equatable {
     case missingScript(String)
     case permissionDenied
     case timeout
