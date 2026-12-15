@@ -20,6 +20,7 @@ struct MediaHarness {
                 }
             }
         }
+        try await checkArtwork()
         let line = ["spotify", "paused", "", "Song", "Artist", "", "https://example.org/a"].joined(separator: "\u{1E}")
         let parsed = try MediaInfo(scriptOutput: line, source: .spotify)
         precondition(parsed?.id == "spotify:Song|Artist|" && parsed?.artworkURL?.scheme == "https")
@@ -42,5 +43,40 @@ struct MediaHarness {
         } catch is CancellationError {}
         print("PASS: parsing, osascript result, timeout and cancellation")
         print("PASS: saved priority normalization and 18 source combinations")
+    }
+
+    static func checkArtwork() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var id = "A"
+        var exports = 0
+        let player = AppleMusicProvider(directory: directory) { args in
+            var path = ""
+            if args[1] != id {
+                exports += 1
+                if id != "missing" {
+                    path = args[0]
+                    try Data(id.utf8).write(to: URL(fileURLWithPath: path))
+                }
+            }
+            return ["appleMusic", "playing", id, "Title", "", "", path].joined(separator: "\u{1E}")
+        }
+        let first = try await player.read()
+        for _ in 1..<240 {
+            let next = try await player.read()
+            precondition(next == first)
+        }
+        precondition(exports == 1 && first?.artworkURL != nil)
+        try FileManager.default.removeItem(at: first!.artworkURL!)
+        let restored = try await player.read()
+        precondition(exports == 2)
+        id = "B"
+        let b = try await player.read()
+        precondition(exports == 3 && b?.artworkURL != restored?.artworkURL)
+        id = "missing"
+        let missing = try await player.read()
+        _ = try await player.read()
+        precondition(missing?.artworkURL == nil && exports == 4)
+        print("PASS: 240 reads, one export, cache eviction, track switch and missing artwork backoff")
     }
 }

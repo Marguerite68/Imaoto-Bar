@@ -22,9 +22,12 @@ if ! rg -q 'write artworkData to fileReference' "$MUSIC_SCRIPT"; then
     exit 1
 fi
 
-if ! rg -q 'ArtworkCache.musicArtworkURL' "$PROVIDER"; then
+if ! rg -q 'destination.path, previousKey' "$PROVIDER"; then
     echo 'FAIL: provider does not supply a controlled artwork cache path to Music'
     exit 1
 fi
 
 echo 'PASS: Apple Music artwork is exported to the app-controlled cache path'
+rg -q 'if trackKey is not previousKey then' "$MUSIC_SCRIPT"
+mkdir -p "$PROJECT_DIR/.build/media"
+osacompile -o "$PROJECT_DIR/.build/media/ReadMusic.scpt" "$MUSIC_SCRIPT"
