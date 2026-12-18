@@ -12,6 +12,7 @@ final class StatusBarController: NSObject, ObservableObject {
     private let statusItemContentView = StatusItemContentView()
     private let detailsPanel: DetailsPanelController
     private var preferencesWindowController: PreferencesWindowController?
+    private let spectrum = SpectrumSession()
     private var notch: NotchPanel?
     private var modeObserver: AnyCancellable?
     private var lastPresentation: StatusBarPresentation?
@@ -39,7 +40,12 @@ final class StatusBarController: NSObject, ObservableObject {
         modeObserver = settings.$presentationMode
             .combineLatest(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
                 .map { _ in () }.prepend(()))
-            .sink { [weak self] mode, _ in self?.switchPresentation(to: mode) }
+            .combineLatest(manager.$mediaInfo.map { media in
+                media?.playbackState == .playing || media?.playbackState == .paused
+            }.removeDuplicates())
+            .sink { [weak self] selection, active in
+                self?.switchPresentation(to: active ? selection.0 : .toolbar)
+            }
     }
 
     deinit {
@@ -48,18 +54,25 @@ final class StatusBarController: NSObject, ObservableObject {
 
     private func switchPresentation(to mode: PresentationMode) {
         let layout = mode == .notch ? NotchLayout.current : nil
-        guard layout != notch?.layout else { return }
-        notch?.setExpanded(false)
-        notch?.orderOut(nil)
-        notch = nil
         if let layout {
-            let panel = NotchPanel(layout: layout, manager: manager, settings: settings)
-            panel.onMenu = { [weak self] event, view in
-                guard let self else { return }
-                NSMenu.popUpContextMenu(self.makeContextMenu(), with: event, for: view)
+            if let notch, notch.layout == layout {
+                notch.present()
+            } else {
+                notch?.detach()
+                let panel = NotchPanel(layout: layout, manager: manager, settings: settings,
+                                       quality: audioQualityManager, spectrum: spectrum)
+                panel.onMenu = { [weak self] event, view in
+                    guard let self else { return }
+                    NSMenu.popUpContextMenu(self.makeContextMenu(), with: event, for: view)
+                }
+                notch = panel
+                panel.present()
             }
-            notch = panel
-            panel.orderFrontRegardless()
+        } else if let notch {
+            notch.retract { [weak self, weak notch] in
+                guard let self, self.notch === notch else { return }
+                self.notch = nil
+            }
         }
         if let lastPresentation { updateStatusButton(with: lastPresentation) }
     }
@@ -89,7 +102,7 @@ final class StatusBarController: NSObject, ObservableObject {
 
     private func updateStatusButton(with presentation: StatusBarPresentation) {
         lastPresentation = presentation
-        let hidden = notch != nil || presentation.isHidden
+        let hidden = notch?.isPresenting == true || presentation.isHidden
         statusItem.isVisible = !hidden
         if hidden {
             statusItemContentView.clear()
@@ -156,7 +169,8 @@ final class StatusBarController: NSObject, ObservableObject {
                 settings: settings,
                 manager: manager,
                 audioQualityManager: audioQualityManager,
-                launchAtLoginManager: launchAtLoginManager
+                launchAtLoginManager: launchAtLoginManager,
+                spectrum: spectrum
             )
         }
 
@@ -166,7 +180,9 @@ final class StatusBarController: NSObject, ObservableObject {
 
     @objc private func quitApplication() {
         manager.stopMonitoring()
-        Task { [audioQualityManager] in
+        notch?.detach()
+        Task { [audioQualityManager, spectrum] in
+            await spectrum.stop()
             await audioQualityManager.stopMonitoring()
             NSApplication.shared.terminate(nil)
         }
@@ -180,7 +196,8 @@ private final class PreferencesWindowController: NSWindowController {
         settings: AppSettings,
         manager: NowPlayingManager,
         audioQualityManager: AudioQualityManager,
-        launchAtLoginManager: LaunchAtLoginManager
+        launchAtLoginManager: LaunchAtLoginManager,
+        spectrum: SpectrumSession
     ) {
         let rootView = PreferencesView(
             settings: settings,
@@ -188,7 +205,7 @@ private final class PreferencesWindowController: NSWindowController {
             audioQualityManager: audioQualityManager,
             launchAtLoginManager: launchAtLoginManager
         )
-        let hostingController = NSHostingController(rootView: rootView)
+        let hostingController = NSHostingController(rootView: rootView.environmentObject(spectrum))
         let window = NSWindow(contentViewController: hostingController)
 
         window.title = L10n.text(.preferences, language: settings.language)

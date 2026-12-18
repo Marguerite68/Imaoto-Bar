@@ -93,6 +93,7 @@ enum MarqueeSettingRange {
 @MainActor
 final class AppSettings: ObservableObject {
     private enum Key {
+        static let spectrumEnabled = "notchSpectrumEnabled"
         static let presentationMode = "presentationMode"
         static let displayMode = "menuBarDisplayMode"
         static let hideStatusItemWhenNoMedia = "hideStatusItemWhenNoMedia"
@@ -105,6 +106,10 @@ final class AppSettings: ObservableObject {
         static let didRequestAudioQualityAccessibility = "didRequestAudioQualityAccessibility"
         static let mediaSourcePriority = "mediaSourcePriority"
         static let language = "appLanguage"
+    }
+
+    @Published var spectrumEnabled = false {
+        didSet { defaults.set(spectrumEnabled, forKey: Key.spectrumEnabled) }
     }
 
     @Published var presentationMode: PresentationMode = .toolbar {
@@ -174,6 +179,7 @@ final class AppSettings: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        spectrumEnabled = defaults.bool(forKey: Key.spectrumEnabled)
         presentationMode = defaults.string(forKey: Key.presentationMode)
             .flatMap(PresentationMode.init(rawValue:)) ?? .toolbar
         displayMode = defaults.string(forKey: Key.displayMode)

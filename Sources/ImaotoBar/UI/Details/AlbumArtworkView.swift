@@ -11,6 +11,7 @@ struct AlbumArtworkView: View {
 
     @State private var localImage: NSImage?
     var size: CGFloat = 84
+    var cornerRadius: CGFloat = 4
 
     var body: some View {
         Group {
@@ -59,7 +60,7 @@ struct AlbumArtworkView: View {
             localImage = NSImage(cgImage: image, size: .zero)
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .accessibilityLabel(
             String(format: L10n.text(.artworkAccessibility), mediaInfo.title)
         )
@@ -69,7 +70,7 @@ struct AlbumArtworkView: View {
         ZStack {
             Color(nsColor: .darkGray)
             Image(systemName: "music.note")
-                .font(.system(size: 31, weight: .medium))
+                .font(.system(size: min(31, size * 0.5), weight: .medium))
                 .foregroundStyle(Color(nsColor: .lightGray))
         }
     }

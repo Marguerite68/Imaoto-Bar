@@ -74,6 +74,7 @@ private enum PreferencesTab: CaseIterable, Identifiable {
 }
 
 private struct DisplayPreferencesView: View {
+    @EnvironmentObject private var spectrum: SpectrumSession
     @ObservedObject var settings: AppSettings
     let mediaInfo: MediaInfo?
     @ObservedObject var audioQualityManager: AudioQualityManager
@@ -117,6 +118,32 @@ private struct DisplayPreferencesView: View {
                 .pickerStyle(.segmented)
 
                 if settings.presentationMode == .notch {
+                    if #available(macOS 14.2, *) {
+                        Toggle(isOn: $settings.spectrumEnabled) {
+                            Text(L10n.text(.spectrum))
+                            Text(L10n.text(.spectrumHint))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if settings.spectrumEnabled, let issue = spectrum.issue {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(L10n.text(issue == .silent ? .spectrumSilent : .spectrumUnavailable))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                HStack {
+                                    Button(L10n.text(.retrySpectrum)) { spectrum.retry() }
+                                    Button(L10n.text(.openSystemSettings)) {
+                                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                                            NSWorkspace.shared.open(url)
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+                    }
                     Text(L10n.text(.notchHint))
                         .font(.caption)
                         .foregroundStyle(.secondary)

@@ -5,7 +5,6 @@ struct NowPlayingDetailsView: View {
     @ObservedObject var manager: NowPlayingManager
     @ObservedObject var settings: AppSettings
     @ObservedObject var audioQualityManager: AudioQualityManager
-    @State private var showsQualityExplanation = false
 
     private var qualityState: AudioQualityDetailsState {
         AudioQualityDetailsState(
@@ -40,14 +39,7 @@ struct NowPlayingDetailsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    switch qualityState {
-                    case .hidden:
-                        EmptyView()
-                    case .verified(let quality):
-                        verifiedQualityDetails(quality)
-                    case .unavailable(let reason):
-                        unavailableQualityDetails(reason)
-                    }
+                    QualityDetailsRow(state: qualityState)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -80,56 +72,76 @@ struct NowPlayingDetailsView: View {
                 )
         }
     }
+}
 
-    @ViewBuilder
-    private func verifiedQualityDetails(_ quality: VerifiedAudioQuality) -> some View {
-        HStack(spacing: 6) {
-            QualityBadgeView(tier: quality.tier)
-            Text(qualitySummary(quality))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-    }
+struct QualityDetailsRow: View {
+    let state: AudioQualityDetailsState
+    var usesPopover = true
+    @State private var showsQualityExplanation = false
 
-    @ViewBuilder
-    private func unavailableQualityDetails(
-        _ reason: AudioQualityUnavailableReason
-    ) -> some View {
-        HStack(spacing: 6) {
-            Text(reason == .noPlaybackEvidence ? L10n.text(.highQuality) : L10n.text(.noQualityInfo))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Button {
-                showsQualityExplanation.toggle()
-            } label: {
-                Image(systemName: "questionmark.circle")
+    var body: some View {
+        switch state {
+        case .hidden:
+            EmptyView()
+        case .verified(let quality):
+            HStack(spacing: 6) {
+                QualityBadgeView(tier: quality.tier)
+                    .fixedSize()
+                Text(quality.displaySummary)
                     .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .accessibilityLabel(L10n.text(.whyNoQualityInfo))
-            .popover(isPresented: $showsQualityExplanation, arrowEdge: .bottom) {
-                QualityExplanationView(reason: reason)
+        case .unavailable(let reason):
+            HStack(spacing: 6) {
+                Text(reason == .noPlaybackEvidence ? L10n.text(.highQuality) : L10n.text(.noQualityInfo))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if usesPopover {
+                    explanationButton(reason)
+                } else {
+                    Image(systemName: "questionmark.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .help(reason.explanation)
+                }
             }
         }
     }
 
-    private func qualitySummary(_ quality: VerifiedAudioQuality) -> String {
+    private func explanationButton(_ reason: AudioQualityUnavailableReason) -> some View {
+        Button {
+            showsQualityExplanation.toggle()
+        } label: {
+            Image(systemName: "questionmark.circle")
+                .font(.caption)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel(L10n.text(.whyNoQualityInfo))
+        .popover(isPresented: $showsQualityExplanation, arrowEdge: .bottom) {
+            QualityExplanationView(reason: reason)
+        }
+    }
+}
+
+extension VerifiedAudioQuality {
+    var displaySummary: String {
         var components: [String] = []
-        if let bitDepth = quality.bitDepth {
+        if let bitDepth = bitDepth {
             components.append("\(bitDepth)-bit")
         }
-        if let sampleRate = quality.sampleRate {
+        if let sampleRate = sampleRate {
             let value = Self.sampleRateFormatter.string(
                 from: NSNumber(value: Double(sampleRate) / 1_000)
             ) ?? "\(Double(sampleRate) / 1_000)"
             components.append("\(value) kHz")
         }
-        if let bitRate = quality.bitRate {
+        if let bitRate = bitRate {
             components.append("\(bitRate) kbps")
         }
-        return components.isEmpty ? quality.tier.displayName : components.joined(separator: " · ")
+        return components.isEmpty ? tier.displayName : components.joined(separator: " · ")
     }
 
     private static let sampleRateFormatter: NumberFormatter = {
