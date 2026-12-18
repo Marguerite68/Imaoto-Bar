@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .build/notch-test
+sources=()
+while IFS= read -r -d '' source; do
+    sources+=("$source")
+done < <(find Sources/ImaotoBar -name '*.swift' ! -path '*/App/*' -print0)
+swiftc -parse-as-library -target "$(uname -m)-apple-macosx13.0" \
+    -vfsoverlay Resources/SwiftToolchainOverlay.yaml -module-cache-path .build/module-cache-vfs \
+    "${sources[@]}" Tests/NotchHarness.swift -o .build/notch-test/test
+.build/notch-test/test

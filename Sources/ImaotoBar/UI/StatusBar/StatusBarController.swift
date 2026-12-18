@@ -12,6 +12,9 @@ final class StatusBarController: NSObject, ObservableObject {
     private let statusItemContentView = StatusItemContentView()
     private let detailsPanel: DetailsPanelController
     private var preferencesWindowController: PreferencesWindowController?
+    private var notch: NotchPanel?
+    private var modeObserver: AnyCancellable?
+    private var lastPresentation: StatusBarPresentation?
     private var presentationObserver: StatusBarPresentationObserver?
 
     init(
@@ -33,10 +36,32 @@ final class StatusBarController: NSObject, ObservableObject {
 
         configureStatusButton()
         observePresentationChanges()
+        modeObserver = settings.$presentationMode
+            .combineLatest(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+                .map { _ in () }.prepend(()))
+            .sink { [weak self] mode, _ in self?.switchPresentation(to: mode) }
     }
 
     deinit {
         NSStatusBar.system.removeStatusItem(statusItem)
+    }
+
+    private func switchPresentation(to mode: PresentationMode) {
+        let layout = mode == .notch ? NotchLayout.current : nil
+        guard layout != notch?.layout else { return }
+        notch?.setExpanded(false)
+        notch?.orderOut(nil)
+        notch = nil
+        if let layout {
+            let panel = NotchPanel(layout: layout, manager: manager, settings: settings)
+            panel.onMenu = { [weak self] event, view in
+                guard let self else { return }
+                NSMenu.popUpContextMenu(self.makeContextMenu(), with: event, for: view)
+            }
+            notch = panel
+            panel.orderFrontRegardless()
+        }
+        if let lastPresentation { updateStatusButton(with: lastPresentation) }
     }
 
     private func configureStatusButton() {
@@ -63,15 +88,16 @@ final class StatusBarController: NSObject, ObservableObject {
     }
 
     private func updateStatusButton(with presentation: StatusBarPresentation) {
-        guard let button = statusItem.button else { return }
-
-        statusItem.isVisible = !presentation.isHidden
-        if presentation.isHidden {
+        lastPresentation = presentation
+        let hidden = notch != nil || presentation.isHidden
+        statusItem.isVisible = !hidden
+        if hidden {
             statusItemContentView.clear()
             detailsPanel.close()
             return
         }
 
+        guard let button = statusItem.button else { return }
         button.toolTip = presentation.accessibilityLabel
         statusItem.length = presentation.statusItemLength
         statusItemContentView.frame = button.bounds
@@ -82,7 +108,7 @@ final class StatusBarController: NSObject, ObservableObject {
         switch NSApp.currentEvent?.type {
         case .rightMouseUp:
             detailsPanel.close()
-            showContextMenu(from: sender)
+            makeContextMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
         default:
             toggleDetailsPopover(from: sender)
         }
@@ -92,7 +118,7 @@ final class StatusBarController: NSObject, ObservableObject {
         detailsPanel.toggle(relativeTo: button)
     }
 
-    private func showContextMenu(from button: NSStatusBarButton) {
+    private func makeContextMenu() -> NSMenu {
         let menu = NSMenu()
 
         let preferencesItem = NSMenuItem(
@@ -121,11 +147,7 @@ final class StatusBarController: NSObject, ObservableObject {
         )
         menu.addItem(quitItem)
 
-        menu.popUp(
-            positioning: nil,
-            at: NSPoint(x: 0, y: button.bounds.height),
-            in: button
-        )
+        return menu
     }
 
     @objc private func showPreferences() {

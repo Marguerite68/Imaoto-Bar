@@ -1,5 +1,10 @@
 import Foundation
 
+enum PresentationMode: String {
+    case toolbar
+    case notch
+}
+
 enum MenuBarDisplayMode: String, CaseIterable, Identifiable, Sendable {
     case iconOnly
     case title
@@ -88,6 +93,7 @@ enum MarqueeSettingRange {
 @MainActor
 final class AppSettings: ObservableObject {
     private enum Key {
+        static let presentationMode = "presentationMode"
         static let displayMode = "menuBarDisplayMode"
         static let hideStatusItemWhenNoMedia = "hideStatusItemWhenNoMedia"
         static let maximumCharacters = "maximumCharacters"
@@ -99,6 +105,10 @@ final class AppSettings: ObservableObject {
         static let didRequestAudioQualityAccessibility = "didRequestAudioQualityAccessibility"
         static let mediaSourcePriority = "mediaSourcePriority"
         static let language = "appLanguage"
+    }
+
+    @Published var presentationMode: PresentationMode = .toolbar {
+        didSet { defaults.set(presentationMode.rawValue, forKey: Key.presentationMode) }
     }
 
     @Published var displayMode: MenuBarDisplayMode {
@@ -164,6 +174,8 @@ final class AppSettings: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        presentationMode = defaults.string(forKey: Key.presentationMode)
+            .flatMap(PresentationMode.init(rawValue:)) ?? .toolbar
         displayMode = defaults.string(forKey: Key.displayMode)
             .flatMap(MenuBarDisplayMode.init(rawValue:)) ?? .titleAndArtist
 

@@ -109,6 +109,20 @@ private struct DisplayPreferencesView: View {
 
     var body: some View {
         Form {
+            Section {
+                Picker(L10n.text(.presentationMode), selection: $settings.presentationMode) {
+                    Text(L10n.text(.toolbarPanel)).tag(PresentationMode.toolbar)
+                    Text(L10n.text(.dynamicNotch)).tag(PresentationMode.notch)
+                }
+                .pickerStyle(.segmented)
+
+                if settings.presentationMode == .notch {
+                    Text(L10n.text(.notchHint))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Section(L10n.text(.menuBarDisplay)) {
                 Picker(L10n.text(.displayContent), selection: $settings.displayMode) {
                     ForEach(MenuBarDisplayMode.allCases) { mode in
