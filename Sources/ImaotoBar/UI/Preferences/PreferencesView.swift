@@ -74,6 +74,7 @@ private enum PreferencesTab: CaseIterable, Identifiable {
 }
 
 private struct DisplayPreferencesView: View {
+    @State private var supportsImmersive = NotchLayout.current != nil
     @EnvironmentObject private var spectrum: SpectrumSession
     @ObservedObject var settings: AppSettings
     let mediaInfo: MediaInfo?
@@ -110,29 +111,33 @@ private struct DisplayPreferencesView: View {
 
     var body: some View {
         Form {
-            if settings.presentationMode == .immersive, #available(macOS 14.2, *) {
-                Section(L10n.text(.immersive)) {
-                    Text(L10n.text(.spectrumHint))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let issue = spectrum.issue {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(L10n.text(issue == .silent ? .spectrumSilent : .spectrumUnavailable))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            HStack {
-                                Button(L10n.text(.retrySpectrum)) { spectrum.retry() }
-                                Button(L10n.text(.openSystemSettings)) {
-                                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                                        NSWorkspace.shared.open(url)
-                                    }
+            Section(L10n.text(settings.presentationMode == .immersive ? .immersiveMode : .classicMode)) {
+                Text(L10n.text(settings.presentationMode == .immersive ? .spectrumHint : .classicHint))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(L10n.text(settings.presentationMode == .immersive ? .switchToClassic : .switchToImmersive)) {
+                    settings.presentationMode = settings.presentationMode == .immersive ? .classic : .immersive
+                }
+                .buttonStyle(.bordered)
+                .disabled(settings.presentationMode == .classic && !supportsImmersive)
+
+                if settings.presentationMode == .immersive, let issue = spectrum.issue {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(L10n.text(issue == .silent ? .spectrumSilent : .spectrumUnavailable))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            Button(L10n.text(.retrySpectrum)) { spectrum.retry() }
+                            Button(L10n.text(.openSystemSettings)) {
+                                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                                    NSWorkspace.shared.open(url)
                                 }
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
                         }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
                 }
             }
@@ -163,6 +168,8 @@ private struct DisplayPreferencesView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            .disabled(settings.presentationMode == .immersive)
+            .opacity(settings.presentationMode == .immersive ? 0.5 : 1)
 
             Section(L10n.text(.scrollingDisplay)) {
                 HStack(spacing: 8) {
@@ -236,6 +243,8 @@ private struct DisplayPreferencesView: View {
                     }
                 }
             }
+            .disabled(settings.presentationMode == .immersive)
+            .opacity(settings.presentationMode == .immersive ? 0.5 : 1)
 
             Section(L10n.text(.qualityRecognition)) {
                 Toggle(
@@ -299,6 +308,9 @@ private struct DisplayPreferencesView: View {
             }
         }
         .formStyle(.grouped)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            supportsImmersive = NotchLayout.current != nil
+        }
         .onAppear {
             clearMaximumCharactersFocus()
         }
@@ -308,6 +320,12 @@ private struct DisplayPreferencesView: View {
         .onChange(of: isMaximumCharactersFieldFocused) { isFocused in
             if !isFocused {
                 commitMaximumCharactersInput()
+            }
+        }
+        .onChange(of: settings.presentationMode) { mode in
+            if mode == .immersive {
+                maximumCharactersInput = String(settings.maximumCharacters)
+                clearMaximumCharactersFocus()
             }
         }
         .onChange(of: settings.maximumCharacters) { newValue in
@@ -331,13 +349,17 @@ private struct DisplayPreferencesView: View {
     }
 
     private func applyValidMaximumCharacters(_ input: String) {
-        guard let value = Int(input),
+        guard settings.presentationMode == .classic, let value = Int(input),
               (MarqueeSettingRange.minimumCharacters...MarqueeSettingRange.maximumCharacters)
                 .contains(value) else { return }
         settings.maximumCharacters = value
     }
 
     private func commitMaximumCharactersInput() {
+        guard settings.presentationMode == .classic else {
+            maximumCharactersInput = String(settings.maximumCharacters)
+            return
+        }
         let enteredValue = Int(maximumCharactersInput) ?? settings.maximumCharacters
         let clampedValue = min(
             max(enteredValue, MarqueeSettingRange.minimumCharacters),
