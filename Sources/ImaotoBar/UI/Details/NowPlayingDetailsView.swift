@@ -28,18 +28,18 @@ struct NowPlayingDetailsView: View {
                     Text(mediaInfo.title)
                         .font(.headline)
                         .lineLimit(2)
-                    Text(mediaInfo.artist ?? L10n.text(.unknownArtist))
+                    Text(mediaInfo.artist ?? L10n.text(.unknownArtist, language: settings.language))
                         .foregroundStyle(.secondary)
                     if let album = mediaInfo.album, !album.isEmpty {
                         Text(album)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    Text("\(mediaInfo.application.displayName) · \(mediaInfo.playbackState.displayName)")
+                    Text("\(mediaInfo.application.displayName) · \(mediaInfo.playbackState.displayName(language: settings.language))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    QualityDetailsRow(state: qualityState)
+                    QualityDetailsRow(state: qualityState, language: settings.language)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -77,6 +77,7 @@ struct NowPlayingDetailsView: View {
 struct QualityDetailsRow: View {
     let state: AudioQualityDetailsState
     var inNotch = false
+    var language: AppLanguage = .current
     @State private var showsQualityExplanation = false
 
     var body: some View {
@@ -85,9 +86,9 @@ struct QualityDetailsRow: View {
             EmptyView()
         case .verified(let quality):
             HStack(spacing: 6) {
-                QualityBadgeView(tier: quality.tier)
+                QualityBadgeView(tier: quality.tier, language: language)
                     .fixedSize()
-                Text(quality.displaySummary)
+                Text(quality.displaySummary(language: language))
                     .font(.caption)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -95,11 +96,11 @@ struct QualityDetailsRow: View {
             .foregroundStyle(.secondary)
         case .unavailable(let reason):
             HStack(spacing: 6) {
-                Text(reason == .noPlaybackEvidence ? L10n.text(.highQuality) : L10n.text(.noQualityInfo))
+                Text(reason == .noPlaybackEvidence ? L10n.text(.highQuality, language: language) : L10n.text(.noQualityInfo, language: language))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if inNotch {
-                    NotchInfoButton(reason: reason)
+                    NotchInfoButton(reason: reason, language: language)
                         .frame(width: 24, height: 22)
                 } else {
                     explanationButton(reason)
@@ -117,15 +118,17 @@ struct QualityDetailsRow: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
-        .accessibilityLabel(L10n.text(.whyNoQualityInfo))
+        .accessibilityLabel(L10n.text(.whyNoQualityInfo, language: language))
         .popover(isPresented: $showsQualityExplanation, arrowEdge: .bottom) {
-            QualityExplanationView(reason: reason)
+            QualityExplanationView(reason: reason, language: language)
         }
     }
 }
 
 extension VerifiedAudioQuality {
-    var displaySummary: String {
+    var displaySummary: String { displaySummary(language: .current) }
+
+    func displaySummary(language: AppLanguage) -> String {
         var components: [String] = []
         if let bitDepth = bitDepth {
             components.append("\(bitDepth)-bit")
@@ -139,7 +142,7 @@ extension VerifiedAudioQuality {
         if let bitRate = bitRate {
             components.append("\(bitRate) kbps")
         }
-        return components.isEmpty ? tier.displayName : components.joined(separator: " · ")
+        return components.isEmpty ? tier.displayName(language: language) : components.joined(separator: " · ")
     }
 
     private static let sampleRateFormatter: NumberFormatter = {
@@ -152,6 +155,7 @@ extension VerifiedAudioQuality {
 
 struct QualityBadgeView: View {
     let tier: AudioQualityTier
+    var language: AppLanguage = .current
 
     var body: some View {
         Group {
@@ -174,27 +178,28 @@ struct QualityBadgeView: View {
                     }
             }
         }
-        .accessibilityLabel(tier.displayName)
+        .accessibilityLabel(tier.displayName(language: language))
     }
 }
 
 struct QualityExplanationView: View {
     let reason: AudioQualityUnavailableReason
+    var language: AppLanguage = .current
 
     private var title: String {
-        reason == .noPlaybackEvidence ? L10n.text(.qualityInfoTitle) : L10n.text(.whyNoQualityInfo)
+        reason == .noPlaybackEvidence ? L10n.text(.qualityInfoTitle, language: language) : L10n.text(.whyNoQualityInfo, language: language)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
                 .font(.headline)
-            Text(reason.explanation)
+            Text(reason.explanation(language: language))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if reason == .accessibilityPermissionRequired {
-                Button(L10n.text(.openSystemSettings)) {
+                Button(L10n.text(.openSystemSettings, language: language)) {
                     AccessibilitySettingsOpener.open()
                 }
             }

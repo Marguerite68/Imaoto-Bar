@@ -6,12 +6,14 @@ enum PlaybackState: String, Sendable {
     case stopped
     case unknown
 
-    var displayName: String {
+    var displayName: String { displayName(language: .current) }
+
+    func displayName(language: AppLanguage) -> String {
         switch self {
-        case .playing: L10n.text(.playing)
-        case .paused: L10n.text(.paused)
-        case .stopped: L10n.text(.stopped)
-        case .unknown: L10n.text(.unknown)
+        case .playing: L10n.text(.playing, language: language)
+        case .paused: L10n.text(.paused, language: language)
+        case .stopped: L10n.text(.stopped, language: language)
+        case .unknown: L10n.text(.unknown, language: language)
         }
     }
 }

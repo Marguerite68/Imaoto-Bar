@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct NotchMetadata: View {
+    let language: AppLanguage
     let media: MediaInfo
     let recognitionEnabled: Bool
     let quality: VerifiedAudioQuality?
@@ -20,7 +21,7 @@ struct NotchMetadata: View {
                 .font(.system(size: 17, weight: .semibold))
                 .lineLimit(2)
                 .layoutPriority(1)
-            Text(media.artist ?? L10n.text(.unknownArtist))
+            Text(media.artist ?? L10n.text(.unknownArtist, language: language))
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.white.opacity(0.86))
             if let album = media.album, !album.isEmpty {
@@ -28,11 +29,11 @@ struct NotchMetadata: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
-            Text(media.application.displayName + " · " + media.playbackState.displayName)
+            Text(media.application.displayName + " · " + media.playbackState.displayName(language: language))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.top, 3)
-            QualityDetailsRow(state: qualityState, inNotch: true)
+            QualityDetailsRow(state: qualityState, inNotch: true, language: language)
         }
         .lineLimit(1)
         .truncationMode(.tail)

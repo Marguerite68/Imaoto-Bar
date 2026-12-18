@@ -5,12 +5,14 @@ import SwiftUI
 // window coordinates so the hit area follows wrapping, language and animation.
 struct NotchInfoButton: NSViewRepresentable {
     let reason: AudioQualityUnavailableReason
+    let language: AppLanguage
 
     func makeNSView(context: Context) -> Control { Control(frame: .zero) }
 
     func updateNSView(_ button: Control, context: Context) {
         button.reason = reason
-        button.setAccessibilityLabel(L10n.text(.whyNoQualityInfo))
+        button.language = language
+        button.setAccessibilityLabel(L10n.text(.whyNoQualityInfo, language: language))
     }
 
     static func dismantleNSView(_ button: Control, coordinator: ()) {
@@ -20,6 +22,14 @@ struct NotchInfoButton: NSViewRepresentable {
     final class Control: NSButton {
         private let popover = NSPopover()
         var popoverWindow: NSWindow? { popover.contentViewController?.view.window }
+        var language: AppLanguage = .current {
+            didSet {
+                if oldValue != language, popover.isShown, let reason {
+                    (popover.contentViewController as? NSHostingController<QualityExplanationView>)?.rootView =
+                        QualityExplanationView(reason: reason, language: language)
+                }
+            }
+        }
         var reason: AudioQualityUnavailableReason? {
             didSet { if oldValue != reason { dismiss() } }
         }
@@ -52,7 +62,7 @@ struct NotchInfoButton: NSViewRepresentable {
         @objc func toggleExplanation() {
             if popover.isShown { dismiss(); return }
             guard let reason, window != nil else { return }
-            popover.contentViewController = NSHostingController(rootView: QualityExplanationView(reason: reason))
+            popover.contentViewController = NSHostingController(rootView: QualityExplanationView(reason: reason, language: language))
             popover.show(relativeTo: bounds, of: self, preferredEdge: .minY)
         }
 

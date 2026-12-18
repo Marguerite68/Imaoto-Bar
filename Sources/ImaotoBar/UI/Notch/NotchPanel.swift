@@ -215,7 +215,7 @@ private struct NotchView: View {
                     .transition(.opacity)
                 }
 
-                NotchMetadata(media: media, recognitionEnabled: settings.audioQualityRecognitionEnabled,
+                NotchMetadata(language: settings.language, media: media, recognitionEnabled: settings.audioQualityRecognitionEnabled,
                               quality: quality.quality, unavailableReason: quality.unavailableReason)
                     .frame(width: layout.metadata.width, height: layout.metadata.height, alignment: .leading)
                     .position(x: layout.metadata.midX, y: layout.metadata.midY)

@@ -4,10 +4,12 @@ enum AudioQualityTier: String, Hashable, Sendable {
     case lossless
     case hiResLossless
 
-    var displayName: String {
+    var displayName: String { displayName(language: .current) }
+
+    func displayName(language: AppLanguage) -> String {
         switch self {
-        case .lossless: L10n.text(.lossless)
-        case .hiResLossless: L10n.text(.hiResLossless)
+        case .lossless: L10n.text(.lossless, language: language)
+        case .hiResLossless: L10n.text(.hiResLossless, language: language)
         }
     }
 
@@ -49,18 +51,20 @@ enum AudioQualityUnavailableReason: Equatable, Sendable {
     case noPlaybackEvidence
     case providerUnavailable
 
-    var explanation: String {
+    var explanation: String { explanation(language: .current) }
+
+    func explanation(language: AppLanguage) -> String {
         switch self {
         case .accessibilityPermissionRequired:
-            L10n.text(.accessibilityPermissionExplanation)
+            L10n.text(.accessibilityPermissionExplanation, language: language)
         case .noCurrentMedia:
-            L10n.text(.noCurrentMediaExplanation)
+            L10n.text(.noCurrentMediaExplanation, language: language)
         case .unsupportedSource:
-            L10n.text(.unsupportedSourceExplanation)
+            L10n.text(.unsupportedSourceExplanation, language: language)
         case .noPlaybackEvidence:
-            L10n.text(.noPlaybackEvidenceExplanation)
+            L10n.text(.noPlaybackEvidenceExplanation, language: language)
         case .providerUnavailable:
-            L10n.text(.providerUnavailableExplanation)
+            L10n.text(.providerUnavailableExplanation, language: language)
         }
     }
 }

@@ -1,5 +1,6 @@
 import CoreAudio
 import AppKit
+import SwiftUI
 
 @main @MainActor
 struct NotchHarness {
@@ -264,6 +265,21 @@ struct NotchHarness {
             let summary = peakBrightness(in: badgeRect.offsetBy(dx: 54, dy: 0))
             precondition(badge > 0.15 && summary > 0.15, "missing native badge or adjacent summary")
             precondition(abs(badge - summary) < 0.15, "inconsistent quality row brightness")
+            @MainActor func metadataImage() -> Data {
+                let rect = CGRect(x: rowX, y: 20, width: layout.metadata.width, height: 100)
+                let view = panel.contentView!
+                let image = view.bitmapImageRepForCachingDisplay(in: rect)!
+                view.cacheDisplay(in: rect, to: image)
+                return image.representation(using: .png, properties: [:])!
+            }
+            settings.language = .simplifiedChinese
+            settle(0.15)
+            let chinese = metadataImage()
+            let currentTrack = manager.mediaInfo
+            settings.language = .english
+            settle(0.15)
+            precondition(metadataImage() != chinese, "language change must redraw metadata without playback events")
+            precondition(manager.mediaInfo == currentTrack && panel.frame == layout.expandedPanel)
             provider.onMediaChanged?(MediaInfo(id: "next", title: "Next", artist: nil, album: nil,
                                                 application: .spotify, playbackState: .paused))
             settle(0.3)
@@ -280,6 +296,15 @@ struct NotchHarness {
             settle(0.35)
             precondition(button.popoverWindow?.isVisible == true && panel.frame == layout.expandedPanel)
             precondition(!app.isActive && !panel.isKeyWindow, "question button took focus")
+            let popoverWindow = button.popoverWindow
+            settings.language = .japanese
+            settle(0.15)
+            precondition(button.language == .japanese && button.popoverWindow === popoverWindow)
+            let explanationHost = popoverWindow?.contentViewController as? NSHostingController<QualityExplanationView>
+            precondition(explanationHost?.rootView.language == .japanese, "open explanation must follow language changes")
+            precondition(manager.mediaInfo?.id == "next", "language update must not require a track change")
+            print("PASS: expanded metadata and open explanation follow language changes without playback events")
+
             panel.sendEvent(question)
             settle(0.3)
             precondition(button.popoverWindow == nil && panel.frame == layout.expandedPanel)
