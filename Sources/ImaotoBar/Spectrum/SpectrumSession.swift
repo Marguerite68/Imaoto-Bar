@@ -35,7 +35,6 @@ final class SpectrumSession: ObservableObject {
                  .first(where: { !$0.isTerminated })?.processIdentifier
          },
          capture: @escaping Capture = { pid, publish in
-             guard #available(macOS 14.2, *) else { return }
              try await PlayerSpectrum.run(pid: pid, publish: publish)
          }) {
         self.resolve = resolve

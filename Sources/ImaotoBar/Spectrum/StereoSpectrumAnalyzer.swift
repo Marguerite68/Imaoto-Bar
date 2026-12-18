@@ -1,10 +1,10 @@
-import Accelerate
+import Foundation
 import CoreAudio
 
 // Confined to the device's serial IO queue. Copy into an existing snapshot
 // on the reader's request so the callback never allocates or waits on a lock.
 final class SpectrumRing: @unchecked Sendable {
-    static let count = 1024
+    static let count = 2048
     private var left = [Float](repeating: 0, count: count)
     private var right = [Float](repeating: 0, count: count)
     private var head = 0
@@ -44,42 +44,24 @@ final class SpectrumRing: @unchecked Sendable {
     }
 }
 
-final class SpectrumAnalyzer {
-    private static let n = SpectrumRing.count
-    private let setup: vDSP_DFT_Setup
-    private let zero = [Float](repeating: 0, count: n)
-    private var window = [Float](repeating: 0, count: n)
-    private var input = [Float](repeating: 0, count: n)
-    private var real = [Float](repeating: 0, count: n)
-    private var imaginary = [Float](repeating: 0, count: n)
-    private let edges: [Int]
+// Analyze channels separately so out-of-phase stereo never cancels in a mono mix.
+final class StereoSpectrumAnalyzer {
+    private let leftAnalyzer: SpectrumAnalyzer
+    private let rightAnalyzer: SpectrumAnalyzer
 
     init?(rate: Double) {
-        guard rate.isFinite, rate >= 8000,
-              let setup = vDSP_DFT_zop_CreateSetup(nil, vDSP_Length(Self.n), .FORWARD) else { return nil }
-        self.setup = setup
-        edges = [1] + [180.0, 550, 1650, 5600].map {
-            min(Self.n / 2, max(1, Int(ceil($0 * Double(Self.n) / rate))))
-        } + [Self.n / 2]
-        vDSP_hann_window(&window, vDSP_Length(Self.n), Int32(vDSP_HANN_NORM))
+        guard rate.isFinite, rate >= 8000 else { return nil }
+        leftAnalyzer = SpectrumAnalyzer(sampleRate: rate)
+        rightAnalyzer = SpectrumAnalyzer(sampleRate: rate)
     }
 
-    deinit { vDSP_DFT_DestroySetup(setup) }
-
-    func levels(left: [Float], right: [Float]) -> [CGFloat] {
-        var peaks = [Float](repeating: 0, count: 5)
-        for samples in [left, right] {
-            vDSP_vmul(samples, 1, window, 1, &input, 1, vDSP_Length(Self.n))
-            vDSP_DFT_Execute(setup, input, zero, &real, &imaginary)
-            for band in peaks.indices {
-                for i in edges[band]..<edges[band + 1] {
-                    peaks[band] = max(peaks[band], real[i] * real[i] + imaginary[i] * imaginary[i])
-                }
-            }
-        }
-        return peaks.map {
-            let amplitude = sqrt($0) / Float(Self.n / 2)
-            return CGFloat(min(1, max(0, (20 * log10(max(amplitude, 1e-8)) + 70) / 64)))
-        }
+    func levels(left: [Float], right: [Float], dt: Double) -> [CGFloat] {
+        leftAnalyzer.pushSamples(left)
+        rightAnalyzer.pushSamples(right)
+        let l = leftAnalyzer.step(dt: dt)
+        let r = rightAnalyzer.step(dt: dt)
+        // Fold the two bass bands (20–81 and 81–170 Hz) into the first of five bars.
+        let bands = zip(l, r).map { CGFloat(max($0, $1)) }
+        return [max(bands[0], bands[1]), bands[2], bands[3], bands[4], bands[5]]
     }
 }

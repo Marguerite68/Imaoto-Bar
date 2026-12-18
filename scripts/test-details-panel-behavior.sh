@@ -35,7 +35,7 @@ fi
 
 swiftc \
     -parse-as-library \
-    -target "$ARCHITECTURE-apple-macosx13.0" \
+    -target "$ARCHITECTURE-apple-macosx14.2" \
     -vfsoverlay "$PROJECT_DIR/Resources/SwiftToolchainOverlay.yaml" \
     -module-cache-path "$MODULE_CACHE_DIR" \
     -o "$BUILD_DIR/DetailsPanelPlacementHarness" \

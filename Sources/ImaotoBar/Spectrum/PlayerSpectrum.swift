@@ -1,7 +1,6 @@
 import CoreAudio
 import Foundation
 
-@available(macOS 14.2, *)
 enum PlayerSpectrum {
     private enum Failure: Error { case unavailable, audio(OSStatus) }
 
@@ -54,7 +53,7 @@ enum PlayerSpectrum {
         try check(AudioObjectGetPropertyData(tap, &query, 0, nil, &bytes, &format))
         guard format.mFormatID == kAudioFormatLinearPCM, format.mBitsPerChannel == 32,
               format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
-              let analyzer = SpectrumAnalyzer(rate: format.mSampleRate) else { throw Failure.unavailable }
+              let analyzer = StereoSpectrumAnalyzer(rate: format.mSampleRate) else { throw Failure.unavailable }
 
         let config: [String: Any] = [
             kAudioAggregateDeviceNameKey: description.name,
@@ -95,9 +94,11 @@ enum PlayerSpectrum {
                 nextCheck = now + .seconds(1)
             }
             let fresh = queue.sync { ring.read(left: &left, right: &right) }
+            let elapsed = (now - lastInput).components
             if fresh { lastInput = now }
             if now - lastInput > .seconds(2) { throw SpectrumInterruption.stalled }
-            let levels = fresh ? analyzer.levels(left: left, right: right) : [CGFloat](repeating: 0, count: 5)
+            let dt = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+            let levels = fresh ? analyzer.levels(left: left, right: right, dt: dt) : [CGFloat](repeating: 0, count: 5)
             if levels.contains(where: { $0 > 0 }) {
                 lastSignal = now
                 reportedSilence = false

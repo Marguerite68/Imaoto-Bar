@@ -242,7 +242,7 @@ private struct NotchView: View {
         .mask(shape)
         .opacity(reduceMotion && !visible ? 0 : 1)
         .onAppear { lastTrack = manager.mediaInfo }
-        .onChange(of: manager.mediaInfo) { if let track = $0 { lastTrack = track } }
+        .onChange(of: manager.mediaInfo) { _, info in if let track = info { lastTrack = track } }
         .contentShape(shape)
         .onHover { hovering = $0 }
         .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.82),

@@ -9,7 +9,7 @@ BUILD_ROOT="$PROJECT_DIR/.build"
 MODULE_CACHE_DIR="$BUILD_ROOT/module-cache-vfs"
 APP_DIR="$PROJECT_DIR/build/$CONFIGURATION/ImaotoBar.app"
 ARCHITECTURE="$(uname -m)"
-SWIFT_FLAGS=(-parse-as-library -target "$ARCHITECTURE-apple-macosx13.0")
+SWIFT_FLAGS=(-parse-as-library -target "$ARCHITECTURE-apple-macosx14.2")
 
 if [[ "$CONFIGURATION" == "release" ]]; then
     SWIFT_FLAGS+=(-O)
@@ -37,6 +37,8 @@ cp "$PROJECT_DIR/Resources/Info.plist" "$APP_DIR/Contents/Info.plist"
 cp "$PROJECT_DIR/Resources/ImaotoBar.icns" "$APP_DIR/Contents/Resources/ImaotoBar.icns"
 cp "$PROJECT_DIR"/Sources/ImaotoBar/Resources/Scripts/*.applescript "$APP_DIR/Contents/Resources/Scripts/"
 cp "$PROJECT_DIR/Resources/Assets/github.svg" "$APP_DIR/Contents/Resources/Assets/github.svg"
+
+cp "$PROJECT_DIR/Sources/ImaotoBar/ThirdParty/AppleLikeWaves/LICENSE" "$APP_DIR/Contents/Resources/AppleLikeWaves-LICENSE.txt"
 
 if command -v codesign >/dev/null 2>&1; then
     codesign --force --sign - "$APP_DIR"

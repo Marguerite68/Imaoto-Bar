@@ -4,16 +4,25 @@ import AppKit
 @main @MainActor
 struct NotchHarness {
     static func testSpectrum() {
-        let analyzer = SpectrumAnalyzer(rate: 48000)!
+        let analyzer = StereoSpectrumAnalyzer(rate: 48000)!
         let silence = [Float](repeating: 0, count: SpectrumRing.count)
-        precondition(analyzer.levels(left: silence, right: silence).allSatisfy { $0 == 0 })
-        for (band, bin) in [2, 7, 20, 60, 200].enumerated() {
-            let tone = silence.indices.map { Float(sin(2 * Double.pi * Double(bin * $0) / 1024)) * 0.1 }
-            let levels = analyzer.levels(left: silence, right: tone)
-            precondition(levels[band] > 0.5 && levels.max() == levels[band])
+        precondition(analyzer.levels(left: silence, right: silence, dt: 0.04).allSatisfy { $0 == 0 })
+        for (band, bin) in [(0, 2), (0, 4), (1, 14), (2, 40), (3, 120), (4, 400)] {
+            let tone = silence.indices.map { Float(sin(2 * Double.pi * Double(bin * $0) / Double(SpectrumRing.count))) * 0.1 }
+            let levels = analyzer.levels(left: silence, right: tone, dt: 0.04)
+            precondition(levels.count == 5 && levels[band] > 0.5 && levels.max() == levels[band])
+            let opposed = analyzer.levels(left: tone, right: tone.map { -$0 }, dt: 0.04)
+            precondition(opposed[band] > 0 && opposed.max() == opposed[band])
+            precondition(analyzer.levels(left: silence, right: silence, dt: 0.04).allSatisfy { $0 == 0 })
         }
+        let follower = CapsuleSpringFollower(count: 5)
+        let targets = [0.9, 0.7, 0.5, 0.3, 0.1]
+        follower.step(targets: targets, dt: 1.0 / 60)
+        precondition(follower.positions[0] > 0 && follower.positions[0] < targets[0])
+        for _ in 0..<60 { follower.step(targets: targets, dt: 1.0 / 60) }
+        precondition(follower.isSettled(targets: targets))
         let ring = SpectrumRing()
-        var interleaved = (0..<1200).flatMap { [Float($0), -Float($0)] }
+        var interleaved = (0..<(SpectrumRing.count + 176)).flatMap { [Float($0), -Float($0)] }
         interleaved.withUnsafeMutableBytes { bytes in
             var list = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(
                 mNumberChannels: 2, mDataByteSize: UInt32(bytes.count), mData: bytes.baseAddress))
@@ -21,7 +30,7 @@ struct NotchHarness {
         }
         var l = silence, r = silence
         precondition(ring.read(left: &l, right: &r))
-        precondition(l.first == 176 && r.last == -1199)
+        precondition(l.first == 176 && r.last == -Float(SpectrumRing.count + 175))
         precondition(!ring.read(left: &l, right: &r))
         print("PASS: stereo ring wrap, stale frames, silence and five frequency bands")
     }

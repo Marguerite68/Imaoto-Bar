@@ -190,7 +190,7 @@ private struct DisplayPreferencesView: View {
                         .multilineTextAlignment(.center)
                         .focused($isMaximumCharactersFieldFocused)
                         .onSubmit(commitMaximumCharactersInput)
-                        .onChange(of: maximumCharactersInput) { newValue in
+                        .onChange(of: maximumCharactersInput) { _, newValue in
                             applyValidMaximumCharacters(newValue)
                         }
 
@@ -317,18 +317,18 @@ private struct DisplayPreferencesView: View {
         .onDisappear {
             isMaximumCharactersFieldFocused = false
         }
-        .onChange(of: isMaximumCharactersFieldFocused) { isFocused in
+        .onChange(of: isMaximumCharactersFieldFocused) { _, isFocused in
             if !isFocused {
                 commitMaximumCharactersInput()
             }
         }
-        .onChange(of: settings.presentationMode) { mode in
+        .onChange(of: settings.presentationMode) { _, mode in
             if mode == .immersive {
                 maximumCharactersInput = String(settings.maximumCharacters)
                 clearMaximumCharactersFocus()
             }
         }
-        .onChange(of: settings.maximumCharacters) { newValue in
+        .onChange(of: settings.maximumCharacters) { _, newValue in
             if !isMaximumCharactersFieldFocused {
                 maximumCharactersInput = String(newValue)
             }
