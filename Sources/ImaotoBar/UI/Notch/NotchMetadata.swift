@@ -32,7 +32,7 @@ struct NotchMetadata: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.top, 3)
-            QualityDetailsRow(state: qualityState, usesPopover: false)
+            QualityDetailsRow(state: qualityState, inNotch: true)
         }
         .lineLimit(1)
         .truncationMode(.tail)

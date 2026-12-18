@@ -12,6 +12,7 @@ final class NotchPanel: NSPanel {
     private(set) var isPresenting = false
     private var outsideClick: Any?
     private var localClick: Any?
+    weak var infoButton: NotchInfoButton.Control?
     var onMenu: ((NSEvent, NSView) -> Void)?
 
     init(layout: NotchLayout, manager: NowPlayingManager, settings: AppSettings, quality: AudioQualityManager,
@@ -41,11 +42,11 @@ final class NotchPanel: NSPanel {
             host.widthAnchor.constraint(equalToConstant: layout.panel.width),
             host.heightAnchor.constraint(equalToConstant: layout.panel.height)
         ])
-        spectrumObserver = Publishers.CombineLatest4(
-            manager.$mediaInfo, settings.$spectrumEnabled, state.$present, state.$expanded
+        spectrumObserver = Publishers.CombineLatest3(
+            manager.$mediaInfo, state.$present, state.$expanded
         )
-        .map { media, enabled, present, expanded -> MediaSource? in
-            guard enabled, present, !expanded, media?.playbackState == .playing else { return nil }
+        .map { media, present, expanded -> MediaSource? in
+            guard present, !expanded, media?.playbackState == .playing else { return nil }
             return media?.application
         }
         .removeDuplicates()
@@ -89,6 +90,7 @@ final class NotchPanel: NSPanel {
     }
 
     func detach() {
+        infoButton?.dismiss()
         state.present = false
         spectrumObserver?.cancel()
         transition?.cancel()
@@ -103,7 +105,12 @@ final class NotchPanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
-            setExpanded(!state.expanded)
+            if state.expanded, let button = infoButton, button.window === self,
+               button.bounds.contains(button.convert(event.locationInWindow, from: nil)) {
+                button.toggleExplanation()
+            } else {
+                setExpanded(!state.expanded)
+            }
         case .rightMouseDown:
             setExpanded(false)
             if let contentView { onMenu?(event, contentView) }
@@ -125,10 +132,13 @@ final class NotchPanel: NSPanel {
                 self?.setExpanded(false)
             }
             localClick = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
-                if event.window !== self { self?.setExpanded(false) }
+                guard let self, event.window !== self else { return event }
+                if let popover = self.infoButton?.popoverWindow, event.window === popover { return event }
+                self.setExpanded(false)
                 return event
             }
         } else {
+            infoButton?.dismiss()
             removeMonitors()
             trim = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(500))
@@ -173,6 +183,7 @@ private struct NotchView: View {
     @ObservedObject var quality: AudioQualityManager
     let meter: SpectrumMeter
     @State private var lastTrack: MediaInfo?
+    @State private var tint = ArtworkTint.neutral
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -186,28 +197,21 @@ private struct NotchView: View {
         let compact = layout.compactCover(hovering: preview)
         let cover = state.expanded ? layout.expandedCover : compact
         let slide = (1 - presence) * layout.wing / 2
-        let wingCenter = (layout.panel.width - layout.camera.width - layout.wing) / 2
-        let spectrumX = compact.maxX + layout.coverInset + SpectrumBars.width / 2
+        let rightCenter = layout.panel.width - compact.midX - slide
 
         ZStack(alignment: .topLeading) {
             if let media {
                 if !state.expanded {
-                    ZStack {
-                        SpectrumBars(meter: meter)
-                            .position(x: spectrumX + slide, y: compact.midY)
-
-                        Group {
-                            if settings.audioQualityRecognitionEnabled, media.application == .appleMusic,
-                               let tier = quality.quality?.tier {
-                                NotchBadge(tier: tier)
-                            } else if media.playbackState == .paused {
-                                Image(systemName: "pause.fill")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.secondary)
-                            }
+                    Group {
+                        if media.playbackState == .paused {
+                            Image(systemName: "pause.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            SpectrumBars(meter: meter, tint: tint)
                         }
-                        .position(x: layout.panel.width - wingCenter - slide, y: compact.midY)
                     }
+                    .position(x: rightCenter, y: compact.midY)
                     .transition(.opacity)
                 }
 
@@ -221,7 +225,8 @@ private struct NotchView: View {
 
                 // Keep the same artwork task and image alive through both directions.
                 ZStack {
-                    AlbumArtworkView(mediaInfo: media, size: cover.width, cornerRadius: state.expanded ? 10 : 4)
+                    AlbumArtworkView(mediaInfo: media, size: cover.width, cornerRadius: state.expanded ? 10 : 4,
+                                     onTint: { tint = $0 })
                         .id(media.id)
                         .transition(.opacity)
                 }

@@ -2,25 +2,13 @@ import AppKit
 import Combine
 import SwiftUI
 
-struct NotchBadge: View {
-    let tier: AudioQualityTier
-
-    var body: some View {
-        if let image = AudioQualityBadgeAsset.image(for: tier) {
-            Image(nsImage: image)
-                .renderingMode(.template)
-                .foregroundStyle(.white)
-                .accessibilityLabel(tier.displayName)
-        }
-    }
-}
-
 struct SpectrumBars: View {
     static let width: CGFloat = 20.5
     let meter: SpectrumMeter
+    let tint: ArtworkTint
 
     var body: some View {
-        SpectrumStrip(meter: meter)
+        SpectrumStrip(meter: meter, tint: tint)
             .frame(width: Self.width, height: 18)
             .accessibilityHidden(true)
     }
@@ -30,13 +18,18 @@ struct SpectrumBars: View {
 // layer bounds change between audio frames, even while the parent mask animates.
 private struct SpectrumStrip: NSViewRepresentable {
     let meter: SpectrumMeter
+    let tint: ArtworkTint
 
     func makeNSView(context: Context) -> StripView { StripView(frame: .zero) }
-    func updateNSView(_ view: StripView, context: Context) { view.bind(meter) }
+    func updateNSView(_ view: StripView, context: Context) {
+        view.apply(tint)
+        view.bind(meter)
+    }
 
     final class StripView: NSView {
         private var bars: [CALayer] = []
         private weak var meter: SpectrumMeter?
+        private var currentTint: ArtworkTint?
         private var observation: AnyCancellable?
 
         override init(frame: NSRect) {
@@ -44,7 +37,7 @@ private struct SpectrumStrip: NSViewRepresentable {
             wantsLayer = true
             for index in 0..<5 {
                 let bar = CALayer()
-                bar.backgroundColor = NSColor.white.cgColor
+                bar.backgroundColor = ArtworkTint.neutral.color
                 bar.cornerRadius = 1.25
                 bar.opacity = 0
                 bar.bounds = CGRect(x: 0, y: 0, width: 2.5, height: 0)
@@ -58,6 +51,17 @@ private struct SpectrumStrip: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError() }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func apply(_ tint: ArtworkTint) {
+            guard currentTint != tint else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(currentTint == nil || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+            CATransaction.setAnimationDuration(0.35)
+            let color = tint.color
+            for bar in bars { bar.backgroundColor = color }
+            CATransaction.commit()
+            currentTint = tint
+        }
 
         func bind(_ meter: SpectrumMeter) {
             guard self.meter !== meter else { return }

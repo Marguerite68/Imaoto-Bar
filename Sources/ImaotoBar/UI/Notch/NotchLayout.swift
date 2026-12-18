@@ -3,7 +3,7 @@ import AppKit
 struct NotchLayout: Equatable {
     let camera: CGRect
     let panel: CGRect
-    let wing: CGFloat = 68
+    var wing: CGFloat { compactHeight }
 
     // Overlap the lower camera edge by one point, without changing the
     // measured camera bounds or shifting the center of the two wings.

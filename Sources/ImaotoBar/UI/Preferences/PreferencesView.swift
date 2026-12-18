@@ -110,43 +110,30 @@ private struct DisplayPreferencesView: View {
 
     var body: some View {
         Form {
-            Section {
-                Picker(L10n.text(.presentationMode), selection: $settings.presentationMode) {
-                    Text(L10n.text(.toolbarPanel)).tag(PresentationMode.toolbar)
-                    Text(L10n.text(.dynamicNotch)).tag(PresentationMode.notch)
-                }
-                .pickerStyle(.segmented)
-
-                if settings.presentationMode == .notch {
-                    if #available(macOS 14.2, *) {
-                        Toggle(isOn: $settings.spectrumEnabled) {
-                            Text(L10n.text(.spectrum))
-                            Text(L10n.text(.spectrumHint))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        if settings.spectrumEnabled, let issue = spectrum.issue {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(L10n.text(issue == .silent ? .spectrumSilent : .spectrumUnavailable))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                HStack {
-                                    Button(L10n.text(.retrySpectrum)) { spectrum.retry() }
-                                    Button(L10n.text(.openSystemSettings)) {
-                                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                                            NSWorkspace.shared.open(url)
-                                        }
-                                    }
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            }
-                        }
-                    }
-                    Text(L10n.text(.notchHint))
+            if settings.presentationMode == .immersive, #available(macOS 14.2, *) {
+                Section(L10n.text(.immersive)) {
+                    Text(L10n.text(.spectrumHint))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let issue = spectrum.issue {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(L10n.text(issue == .silent ? .spectrumSilent : .spectrumUnavailable))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            HStack {
+                                Button(L10n.text(.retrySpectrum)) { spectrum.retry() }
+                                Button(L10n.text(.openSystemSettings)) {
+                                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                                        NSWorkspace.shared.open(url)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
                 }
             }
 

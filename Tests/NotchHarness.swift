@@ -76,6 +76,23 @@ struct NotchHarness {
         print("PASS: capture failure, retry, output change, silence, sleep, new PID, stale frames and stop")
     }
 
+    static func testTint() {
+        let ctx = CGContext(data: nil, width: 24, height: 24, bitsPerComponent: 8, bytesPerRow: 96,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+        precondition(ArtworkTint.sample(ctx.makeImage()!) == .neutral)
+        ctx.setFillColor(red: 0.1, green: 0.3, blue: 0.9, alpha: 1)
+        ctx.fill(CGRect(x: 4, y: 4, width: 16, height: 16))
+        let blue = ArtworkTint.sample(ctx.makeImage()!)
+        precondition(blue.blue > blue.green && blue.green > blue.red && blue.blue <= 0.73)
+        ctx.setFillColor(red: 1, green: 0.2, blue: 0.2, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+        let red = ArtworkTint.sample(ctx.makeImage()!)
+        precondition(red.red > red.blue && red.red <= 0.73 && red.blue >= 0.34)
+        print("PASS: neutral fallback, white border exclusion and muted cover colors")
+    }
+
     static func main() {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
@@ -95,7 +112,10 @@ struct NotchHarness {
         let hoverBounds = sample.outline(expansion: NotchLayout.hoverExpansion).boundingBoxOfPath
         precondition(sample.compactPanel.height >= hoverBounds.height)
         precondition(abs(hoverBounds.maxY - hover.maxY - hover.minY) < 0.001)
-        precondition(hover.maxX + sample.coverInset + SpectrumBars.width < (sample.panel.width - sample.camera.width) / 2)
+        precondition(sample.wing == 33 && sample.camera.width + 2 * sample.wing == 245)
+        precondition(hover.maxX < (sample.panel.width - sample.camera.width) / 2)
+        precondition(sample.panel.width - cover.midX - SpectrumBars.width / 2 >
+                     (sample.panel.width + sample.camera.width) / 2)
         for t in stride(from: CGFloat(0), through: 1.05, by: 0.05) {
             let bounds = sample.outline(expansion: t).boundingBoxOfPath
             precondition(abs(bounds.midX - sample.panel.width / 2) < 0.001)
@@ -116,15 +136,16 @@ struct NotchHarness {
             precondition(step == 0 ? abs(bounds.width - width) < 0.001 : bounds.width > width)
             width = bounds.width
         }
+        testTint()
         testSpectrum()
         testSpectrumSession()
         let suite = "NotchTest-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
-        precondition(settings.presentationMode == .toolbar)
-        settings.presentationMode = .notch
-        precondition(AppSettings(defaults: defaults).presentationMode == .notch)
+        precondition(settings.presentationMode == .classic)
+        settings.presentationMode = .immersive
+        precondition(AppSettings(defaults: defaults).presentationMode == .immersive)
         print("PASS: notch geometry, fallback and preference persistence")
         guard let layout = NotchLayout.current else {
             print("SKIP: no physical notch")
@@ -138,10 +159,15 @@ struct NotchHarness {
                                           isAccessibilityTrusted: { true })
         let track = MediaInfo(id: "test", title: "A long title for the expanded notch layout",
                               artist: "ImaotoBar", album: "A sample album",
+                              artworkURL: URL(fileURLWithPath: "Resources/Assets/AppIconArtwork.png"),
                               application: .appleMusic, playbackState: .playing)
-        precondition(!settings.spectrumEnabled)
         provider.onMediaChanged?(track)
-        let focus = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        // Only activation of this process is a failure. The user may switch
+        // other apps while the multi-second desktop test is running.
+        let activated = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: app, queue: .main
+        ) { _ in preconditionFailure("test panel activated the application") }
+        defer { NotificationCenter.default.removeObserver(activated) }
         weak var released: NotchPanel?
         autoreleasepool {
             var captures = 0
@@ -161,17 +187,22 @@ struct NotchHarness {
                 let point = NSPoint(x: layout.camera.midX + x, y: layout.panel.maxY - depth)
                 return NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == panel.windowNumber
             }
-            @MainActor func hasVisibleContent(in rect: CGRect) -> Bool {
+            @MainActor func peakBrightness(in rect: CGRect) -> CGFloat {
+                var peak: CGFloat = 0
                 let view = panel.contentView!
                 let image = view.bitmapImageRepForCachingDisplay(in: rect)!
                 view.cacheDisplay(in: rect, to: image)
                 for y in 0..<image.pixelsHigh {
                     for x in 0..<image.pixelsWide {
-                        if let color = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
-                           color.alphaComponent > 0.5 && color.redComponent > 0.15 { return true }
+                        if let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) {
+                            peak = max(peak, color.redComponent * color.alphaComponent)
+                        }
                     }
                 }
-                return false
+                return peak
+            }
+            @MainActor func hasVisibleContent(in rect: CGRect) -> Bool {
+                peakBrightness(in: rect) > 0.15
             }
             let edge = layout.camera.width / 2 + layout.wing - 4
             if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -182,32 +213,21 @@ struct NotchHarness {
             let rightWing = CGRect(x: panel.frame.width / 2 + layout.camera.width / 2,
                                    y: 0, width: layout.wing, height: panel.frame.height)
             precondition(quality.quality == hires)
-            let nativeBadge = AudioQualityBadgeAsset.image(for: hires.tier)
-            precondition(hasVisibleContent(in: rightWing) == (nativeBadge != nil),
-                         "compact badge must use the Music template only")
-            precondition(captures == 0)
-            settings.spectrumEnabled = true
-            settle(0.15)
             precondition(captures == 1 && spectrum.meter.levels[2] == 0.7)
-            let bars = CGRect(x: layout.compactCover(hovering: false).maxX + layout.coverInset
-                              - (layout.panel.width - panel.frame.width) / 2,
+            let bars = CGRect(x: rightWing.midX - SpectrumBars.width / 2,
                               y: panel.frame.height - layout.compactHeight / 2 - 9,
                               width: SpectrumBars.width, height: 18)
-            precondition(hasVisibleContent(in: bars), "spectrum has samples but rendered no bars")
+            precondition(hasVisibleContent(in: bars), "missing right spectrum")
+            spectrum.meter.update([])
+            settle(0.24)
+            precondition(!hasVisibleContent(in: rightWing), "quality must not appear in compact mode")
             provider.onMediaChanged?(track.replacingPlaybackState(with: .paused))
-            settle(0.22)
-            precondition(!hasVisibleContent(in: bars), "spectrum must clear on pause")
+            settle(0.24)
+            precondition(hasVisibleContent(in: rightWing), "pause indicator missing")
             precondition(spectrum.meter.levels.allSatisfy { $0 == 0 })
             provider.onMediaChanged?(track)
             settle(0.15)
             precondition(captures == 2)
-            settings.spectrumEnabled = false
-            settle(0.22)
-            precondition(!hasVisibleContent(in: bars), "spectrum must clear when disabled")
-            precondition(spectrum.meter.levels.allSatisfy { $0 == 0 })
-            settings.spectrumEnabled = true
-            settle(0.15)
-            precondition(captures == 3)
             print("camera", layout.camera, "panel", panel.frame)
             precondition(panel.frame == layout.compactPanel, "expected \(layout.compactPanel), got \(panel.frame)")
             let wing = layout.camera.width / 2 + 20
@@ -231,9 +251,10 @@ struct NotchHarness {
             precondition(spectrum.meter.levels.allSatisfy { $0 == 0 })
             let rowX = layout.metadata.minX - (layout.panel.width - panel.frame.width) / 2
             let badgeRect = CGRect(x: rowX, y: 35, width: 45, height: 16)
-            precondition(hasVisibleContent(in: badgeRect), "missing expanded quality badge")
-            precondition(hasVisibleContent(in: badgeRect.offsetBy(dx: 54, dy: 0)), "missing adjacent quality summary")
-            settings.spectrumEnabled = false
+            let badge = peakBrightness(in: badgeRect)
+            let summary = peakBrightness(in: badgeRect.offsetBy(dx: 54, dy: 0))
+            precondition(badge > 0.15 && summary > 0.15, "missing native badge or adjacent summary")
+            precondition(abs(badge - summary) < 0.15, "inconsistent quality row brightness")
             provider.onMediaChanged?(MediaInfo(id: "next", title: "Next", artist: nil, album: nil,
                                                 application: .spotify, playbackState: .paused))
             settle(0.3)
@@ -241,17 +262,31 @@ struct NotchHarness {
             precondition(!hasVisibleContent(in: top), "expanded top strip should remain black after a track change")
             precondition(hasVisibleContent(in: CGRect(x: 0, y: 0, width: panel.frame.width, height: 140)),
                          "expanded details missing")
+            guard let button = panel.infoButton else { fatalError("missing explanation button") }
+            let question = NSEvent.mouseEvent(with: .leftMouseDown,
+                location: button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: panel.windowNumber, context: nil, eventNumber: 2, clickCount: 1, pressure: 1)!
+            panel.sendEvent(question)
+            settle(0.35)
+            precondition(button.popoverWindow?.isVisible == true && panel.frame == layout.expandedPanel)
+            precondition(!app.isActive && !panel.isKeyWindow, "question button took focus")
+            panel.sendEvent(question)
+            settle(0.3)
+            precondition(button.popoverWindow == nil && panel.frame == layout.expandedPanel)
+            panel.sendEvent(question)
+            settle(0.3)
             panel.sendEvent(click)
             settle(0.65)
+            precondition(button.popoverWindow == nil)
             precondition(panel.frame == layout.compactPanel)
             precondition(hasVisibleContent(in: rightWing), "pause indicator missing after collapse")
             precondition(!hits(0, 90) && !panel.isKeyWindow)
             panel.orderOut(nil)
         }
         precondition(released == nil)
-        precondition(focus == NSWorkspace.shared.frontmostApplication?.processIdentifier)
+        precondition(!app.isActive, "notch took foreground focus")
         provider.onMediaChanged?(nil)
-        settings.spectrumEnabled = true
         var starts = 0
         let startup = SpectrumSession(resolve: { _ in 123 }) { _, _ in
             starts += 1
@@ -265,15 +300,21 @@ struct NotchHarness {
             provider.onMediaChanged?(track)
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
             precondition(starts == 1, "first playing event must start spectrum without a second notification")
-            settings.spectrumEnabled = false
             for _ in 0..<3 {
                 let panels = app.windows.compactMap { $0 as? NotchPanel }.filter { $0.isVisible }
                 precondition(panels.count == 1)
                 panels[0].setExpanded(true)
-                settings.presentationMode = .toolbar
+                let menu = controller.makeContextMenu()
+                precondition(menu.items[0].title == L10n.text(.classic) && menu.items[1].title == L10n.text(.immersive))
+                precondition(menu.items[1].state == .on && menu.items[0].state == .off)
+                menu.performActionForItem(at: 0)
+                precondition(settings.presentationMode == .classic)
                 precondition(panels[0].isVisible && !panels[0].isPresenting)
                 RunLoop.current.run(until: Date().addingTimeInterval(0.08))
-                settings.presentationMode = .notch
+                let classicMenu = controller.makeContextMenu()
+                precondition(classicMenu.items[0].state == .on)
+                classicMenu.performActionForItem(at: 1)
+                precondition(settings.presentationMode == .immersive)
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
             provider.onMediaChanged?(nil)
@@ -287,7 +328,7 @@ struct NotchHarness {
             precondition(!app.windows.contains { $0 is NotchPanel && $0.isVisible })
             provider.onMediaChanged?(track)
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-            settings.presentationMode = .toolbar
+            settings.presentationMode = .classic
             RunLoop.current.run(until: Date().addingTimeInterval(0.55))
             precondition(!app.windows.contains { $0 is NotchPanel && $0.isVisible })
         }

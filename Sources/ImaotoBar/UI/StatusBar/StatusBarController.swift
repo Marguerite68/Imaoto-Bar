@@ -50,7 +50,7 @@ final class StatusBarController: NSObject, ObservableObject {
                 media?.playbackState == .playing || media?.playbackState == .paused
             }.removeDuplicates().receive(on: DispatchQueue.main))
             .sink { [weak self] selection, active in
-                self?.switchPresentation(to: active ? selection.0 : .toolbar)
+                self?.switchPresentation(to: active ? selection.0 : .classic)
             }
     }
 
@@ -59,7 +59,7 @@ final class StatusBarController: NSObject, ObservableObject {
     }
 
     private func switchPresentation(to mode: PresentationMode) {
-        let layout = mode == .notch ? NotchLayout.current : nil
+        let layout = mode == .immersive ? NotchLayout.current : nil
         if let layout {
             if let notch, notch.layout == layout {
                 notch.present()
@@ -137,8 +137,27 @@ final class StatusBarController: NSObject, ObservableObject {
         detailsPanel.toggle(relativeTo: button)
     }
 
-    private func makeContextMenu() -> NSMenu {
+    @objc private func selectMode(_ sender: NSMenuItem) {
+        guard let mode = sender.representedObject as? PresentationMode,
+              mode == .classic || NotchLayout.current != nil else { return }
+        settings.presentationMode = mode
+    }
+
+    func makeContextMenu() -> NSMenu {
         let menu = NSMenu()
+        menu.autoenablesItems = false
+        let supportsNotch = NotchLayout.current != nil
+        let selected = supportsNotch ? settings.presentationMode : .classic
+        for mode in [PresentationMode.classic, .immersive] {
+            let item = NSMenuItem(title: L10n.text(mode == .classic ? .classic : .immersive),
+                                  action: #selector(selectMode(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = mode
+            item.isEnabled = mode == .classic || supportsNotch
+            item.state = selected == mode ? .on : .off
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
 
         let preferencesItem = NSMenuItem(
             title: L10n.text(.settings),

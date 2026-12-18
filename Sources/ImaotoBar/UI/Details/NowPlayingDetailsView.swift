@@ -76,7 +76,7 @@ struct NowPlayingDetailsView: View {
 
 struct QualityDetailsRow: View {
     let state: AudioQualityDetailsState
-    var usesPopover = true
+    var inNotch = false
     @State private var showsQualityExplanation = false
 
     var body: some View {
@@ -89,22 +89,20 @@ struct QualityDetailsRow: View {
                     .fixedSize()
                 Text(quality.displaySummary)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
+            .foregroundStyle(.secondary)
         case .unavailable(let reason):
             HStack(spacing: 6) {
                 Text(reason == .noPlaybackEvidence ? L10n.text(.highQuality) : L10n.text(.noQualityInfo))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if usesPopover {
-                    explanationButton(reason)
+                if inNotch {
+                    NotchInfoButton(reason: reason)
+                        .frame(width: 24, height: 22)
                 } else {
-                    Image(systemName: "questionmark.circle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .help(reason.explanation)
+                    explanationButton(reason)
                 }
             }
         }
@@ -164,7 +162,6 @@ struct QualityBadgeView: View {
                     .interpolation(.high)
                     .scaledToFit()
                     .frame(width: tier.badgeWidth, height: 14)
-                    .foregroundStyle(.primary)
             } else {
                 Text(tier.badgeText)
                     .font(.system(size: 8, weight: .semibold))
@@ -181,7 +178,7 @@ struct QualityBadgeView: View {
     }
 }
 
-private struct QualityExplanationView: View {
+struct QualityExplanationView: View {
     let reason: AudioQualityUnavailableReason
 
     private var title: String {

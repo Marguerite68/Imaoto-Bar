@@ -1,0 +1,64 @@
+import AppKit
+import SwiftUI
+
+// The panel also handles clicks on the background. Use the actual control's
+// window coordinates so the hit area follows wrapping, language and animation.
+struct NotchInfoButton: NSViewRepresentable {
+    let reason: AudioQualityUnavailableReason
+
+    func makeNSView(context: Context) -> Control { Control(frame: .zero) }
+
+    func updateNSView(_ button: Control, context: Context) {
+        button.reason = reason
+        button.setAccessibilityLabel(L10n.text(.whyNoQualityInfo))
+    }
+
+    static func dismantleNSView(_ button: Control, coordinator: ()) {
+        button.dismiss()
+    }
+
+    final class Control: NSButton {
+        private let popover = NSPopover()
+        var popoverWindow: NSWindow? { popover.contentViewController?.view.window }
+        var reason: AudioQualityUnavailableReason? {
+            didSet { if oldValue != reason { dismiss() } }
+        }
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            title = ""
+            isBordered = false
+            imagePosition = .imageOnly
+            image = NSImage(systemSymbolName: "questionmark.circle", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+            contentTintColor = .secondaryLabelColor
+            target = self
+            action = #selector(toggleExplanation)
+            popover.behavior = .applicationDefined
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let panel = window as? NotchPanel {
+                panel.infoButton = self
+            } else {
+                dismiss()
+            }
+        }
+
+        @objc func toggleExplanation() {
+            if popover.isShown { dismiss(); return }
+            guard let reason, window != nil else { return }
+            popover.contentViewController = NSHostingController(rootView: QualityExplanationView(reason: reason))
+            popover.show(relativeTo: bounds, of: self, preferredEdge: .minY)
+        }
+
+        func dismiss() {
+            if popover.isShown { popover.close() }
+            popover.contentViewController = nil
+        }
+    }
+}

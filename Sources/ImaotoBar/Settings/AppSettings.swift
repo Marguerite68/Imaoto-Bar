@@ -1,8 +1,8 @@
 import Foundation
 
 enum PresentationMode: String {
-    case toolbar
-    case notch
+    case classic
+    case immersive
 }
 
 enum MenuBarDisplayMode: String, CaseIterable, Identifiable, Sendable {
@@ -93,7 +93,6 @@ enum MarqueeSettingRange {
 @MainActor
 final class AppSettings: ObservableObject {
     private enum Key {
-        static let spectrumEnabled = "notchSpectrumEnabled"
         static let presentationMode = "presentationMode"
         static let displayMode = "menuBarDisplayMode"
         static let hideStatusItemWhenNoMedia = "hideStatusItemWhenNoMedia"
@@ -108,11 +107,7 @@ final class AppSettings: ObservableObject {
         static let language = "appLanguage"
     }
 
-    @Published var spectrumEnabled = false {
-        didSet { defaults.set(spectrumEnabled, forKey: Key.spectrumEnabled) }
-    }
-
-    @Published var presentationMode: PresentationMode = .toolbar {
+    @Published var presentationMode: PresentationMode = .classic {
         didSet { defaults.set(presentationMode.rawValue, forKey: Key.presentationMode) }
     }
 
@@ -179,9 +174,8 @@ final class AppSettings: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        spectrumEnabled = defaults.bool(forKey: Key.spectrumEnabled)
         presentationMode = defaults.string(forKey: Key.presentationMode)
-            .flatMap(PresentationMode.init(rawValue:)) ?? .toolbar
+            .flatMap(PresentationMode.init(rawValue:)) ?? .classic
         displayMode = defaults.string(forKey: Key.displayMode)
             .flatMap(MenuBarDisplayMode.init(rawValue:)) ?? .titleAndArtist
 
