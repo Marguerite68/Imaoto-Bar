@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 struct NotchBadge: View {
@@ -15,22 +16,69 @@ struct NotchBadge: View {
 }
 
 struct SpectrumBars: View {
-    private static let barWidth: CGFloat = 2.5
-    private static let spacing: CGFloat = 2
-    static let width = 5 * barWidth + 4 * spacing
-    @ObservedObject var meter: SpectrumMeter
+    static let width: CGFloat = 20.5
+    let meter: SpectrumMeter
 
     var body: some View {
-        let levels = meter.levels
-        HStack(spacing: Self.spacing) {
-            ForEach(levels.indices, id: \.self) { i in
-                Capsule()
-                    .frame(width: Self.barWidth, height: 2 + levels[i] * 16)
+        SpectrumStrip(meter: meter)
+            .frame(width: Self.width, height: 18)
+            .accessibilityHidden(true)
+    }
+}
+
+// Keep the high-frequency subscription out of the SwiftUI hierarchy. Only the five
+// layer bounds change between audio frames, even while the parent mask animates.
+private struct SpectrumStrip: NSViewRepresentable {
+    let meter: SpectrumMeter
+
+    func makeNSView(context: Context) -> StripView { StripView(frame: .zero) }
+    func updateNSView(_ view: StripView, context: Context) { view.bind(meter) }
+
+    final class StripView: NSView {
+        private var bars: [CALayer] = []
+        private weak var meter: SpectrumMeter?
+        private var observation: AnyCancellable?
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            for index in 0..<5 {
+                let bar = CALayer()
+                bar.backgroundColor = NSColor.white.cgColor
+                bar.cornerRadius = 1.25
+                bar.opacity = 0
+                bar.bounds = CGRect(x: 0, y: 0, width: 2.5, height: 0)
+                bar.position = CGPoint(x: 1.25 + CGFloat(index) * 4.5, y: 9)
+                layer?.addSublayer(bar)
+                bars.append(bar)
             }
         }
-        .frame(height: 18)
-        .opacity(levels.contains(where: { $0 > 0 }) ? 1 : 0)
-        .animation(.linear(duration: 0.075), value: levels)
-        .accessibilityHidden(true)
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func bind(_ meter: SpectrumMeter) {
+            guard self.meter !== meter else { return }
+            self.meter = meter
+            observation = meter.$levels.sink { [weak self] values in
+                self?.drawLevels(values)
+            }
+        }
+
+        private func drawLevels(_ values: [CGFloat]) {
+            let silent = !values.contains { $0 > 0 }
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(silent ? 0.15 : 0.075)
+            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+            for (bar, level) in zip(bars, values) {
+                let opacity: Float = silent ? 0 : 1
+                if bar.opacity != opacity { bar.opacity = opacity }
+                let height = silent ? 0 : 2 + level * 16
+                if bar.bounds.height != height { bar.bounds.size.height = height }
+            }
+            CATransaction.commit()
+        }
     }
 }

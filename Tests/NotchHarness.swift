@@ -189,14 +189,21 @@ struct NotchHarness {
             settings.spectrumEnabled = true
             settle(0.15)
             precondition(captures == 1 && spectrum.meter.levels[2] == 0.7)
+            let bars = CGRect(x: layout.compactCover(hovering: false).maxX + layout.coverInset
+                              - (layout.panel.width - panel.frame.width) / 2,
+                              y: panel.frame.height - layout.compactHeight / 2 - 9,
+                              width: SpectrumBars.width, height: 18)
+            precondition(hasVisibleContent(in: bars), "spectrum has samples but rendered no bars")
             provider.onMediaChanged?(track.replacingPlaybackState(with: .paused))
-            settle(0.12)
+            settle(0.22)
+            precondition(!hasVisibleContent(in: bars), "spectrum must clear on pause")
             precondition(spectrum.meter.levels.allSatisfy { $0 == 0 })
             provider.onMediaChanged?(track)
             settle(0.15)
             precondition(captures == 2)
             settings.spectrumEnabled = false
-            settle(0.1)
+            settle(0.22)
+            precondition(!hasVisibleContent(in: bars), "spectrum must clear when disabled")
             precondition(spectrum.meter.levels.allSatisfy { $0 == 0 })
             settings.spectrumEnabled = true
             settle(0.15)
@@ -243,10 +250,22 @@ struct NotchHarness {
         }
         precondition(released == nil)
         precondition(focus == NSWorkspace.shared.frontmostApplication?.processIdentifier)
+        provider.onMediaChanged?(nil)
+        settings.spectrumEnabled = true
+        var starts = 0
+        let startup = SpectrumSession(resolve: { _ in 123 }) { _, _ in
+            starts += 1
+            try await Task.sleep(for: .seconds(30))
+        }
         let controller = StatusBarController(manager: manager, settings: settings,
                                              audioQualityManager: quality,
-                                             launchAtLoginManager: LaunchAtLoginManager())
+                                             launchAtLoginManager: LaunchAtLoginManager(), spectrumSession: startup)
         withExtendedLifetime(controller) {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            provider.onMediaChanged?(track)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            precondition(starts == 1, "first playing event must start spectrum without a second notification")
+            settings.spectrumEnabled = false
             for _ in 0..<3 {
                 let panels = app.windows.compactMap { $0 as? NotchPanel }.filter { $0.isVisible }
                 precondition(panels.count == 1)

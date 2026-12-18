@@ -12,7 +12,8 @@ final class StatusBarController: NSObject, ObservableObject {
     private let statusItemContentView = StatusItemContentView()
     private let detailsPanel: DetailsPanelController
     private var preferencesWindowController: PreferencesWindowController?
-    private let spectrum = SpectrumSession()
+    private let spectrum: SpectrumSession
+    private var diagnostics: NotchDiagnostics?
     private var notch: NotchPanel?
     private var modeObserver: AnyCancellable?
     private var lastPresentation: StatusBarPresentation?
@@ -22,8 +23,10 @@ final class StatusBarController: NSObject, ObservableObject {
         manager: NowPlayingManager,
         settings: AppSettings,
         audioQualityManager: AudioQualityManager,
-        launchAtLoginManager: LaunchAtLoginManager
+        launchAtLoginManager: LaunchAtLoginManager,
+        spectrumSession: SpectrumSession? = nil
     ) {
+        self.spectrum = spectrumSession ?? SpectrumSession()
         self.manager = manager
         self.settings = settings
         self.audioQualityManager = audioQualityManager
@@ -35,14 +38,17 @@ final class StatusBarController: NSObject, ObservableObject {
         )
         super.init()
 
+        diagnostics = NotchDiagnostics(manager: manager, spectrum: spectrum)
         configureStatusButton()
         observePresentationChanges()
         modeObserver = settings.$presentationMode
             .combineLatest(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
                 .map { _ in () }.prepend(()))
+            // @Published emits before storage changes. Constructing a new panel inside
+            // that callback would give its spectrum subscriber the previous track.
             .combineLatest(manager.$mediaInfo.map { media in
                 media?.playbackState == .playing || media?.playbackState == .paused
-            }.removeDuplicates())
+            }.removeDuplicates().receive(on: DispatchQueue.main))
             .sink { [weak self] selection, active in
                 self?.switchPresentation(to: active ? selection.0 : .toolbar)
             }
