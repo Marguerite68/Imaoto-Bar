@@ -96,17 +96,22 @@ struct NotchMotionHarness {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        window.setFrameOrigin(NSPoint(x: camera.midX - window.frame.width / 2, y: camera.minY - 400))
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         window.toggleFullScreen(nil)
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         let fullScreen = window.styleMask.contains(.fullScreen) && window.isOnActiveSpace
         let hit = NSWindow.windowNumber(at: NSPoint(x: camera.minX - 20, y: camera.midY),
                                        belowWindowWithWindowNumber: 0) == panel.windowNumber
-        print("fullscreen=\(fullScreen) onActiveSpace=\(panel.isOnActiveSpace) wingHit=\(hit)")
+        let hidden = panel.isSuppressedForFullScreen && !panel.isVisible && !hit
+        print("fullscreen=\(fullScreen) suppressed=\(panel.isSuppressedForFullScreen) wingHit=\(hit)")
         if window.styleMask.contains(.fullScreen) {
             window.toggleFullScreen(nil)
             RunLoop.current.run(until: Date().addingTimeInterval(2))
         }
         print("returned=\(!window.styleMask.contains(.fullScreen)) frameRestored=\(panel.frame == panel.layout.compactPanel)")
+        precondition(fullScreen && hidden, "notch must hide during native full screen")
+        precondition(panel.isVisible && !panel.isSuppressedForFullScreen, "notch must restore after exiting full screen")
     }
 }
 

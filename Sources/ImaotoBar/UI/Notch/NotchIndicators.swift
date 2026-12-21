@@ -26,7 +26,7 @@ private struct SpectrumStrip: NSViewRepresentable {
         let host = CapsuleSpectrumHostView(capsuleCount: 5)
         host.capsuleWidth = 2.5
         host.capsuleSpacing = 2
-        host.alphaValue = 0
+        host.alphaValue = 1
         host.isPaused = true
         return host
     }
@@ -42,13 +42,7 @@ private struct SpectrumStrip: NSViewRepresentable {
         coordinator.observation = meter.$levels.sink { [weak host] values in
             guard let host else { return }
             let silent = !values.contains { $0 > 0 }
-            if host.isPaused != silent {
-                host.isPaused = silent
-                NSAnimationContext.runAnimationGroup { animation in
-                    animation.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.15
-                    host.animator().alphaValue = silent ? 0 : 1
-                }
-            }
+            host.isPaused = silent
             host.update(values: values.map { Float($0) })
         }
     }

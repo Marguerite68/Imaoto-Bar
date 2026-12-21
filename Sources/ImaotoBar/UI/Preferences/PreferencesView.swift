@@ -14,7 +14,7 @@ struct PreferencesView: View {
             case .display:
             DisplayPreferencesView(
                 settings: settings,
-                mediaInfo: manager.mediaInfo,
+                manager: manager,
                 audioQualityManager: audioQualityManager
             )
                 .padding(.horizontal, 20)
@@ -77,18 +77,19 @@ private struct DisplayPreferencesView: View {
     @State private var supportsImmersive = NotchLayout.current != nil
     @EnvironmentObject private var spectrum: SpectrumSession
     @ObservedObject var settings: AppSettings
-    let mediaInfo: MediaInfo?
+    @ObservedObject var manager: NowPlayingManager
+    private var mediaInfo: MediaInfo? { manager.mediaInfo }
     @ObservedObject var audioQualityManager: AudioQualityManager
     @State private var maximumCharactersInput: String
     @FocusState private var isMaximumCharactersFieldFocused: Bool
 
     init(
         settings: AppSettings,
-        mediaInfo: MediaInfo?,
+        manager: NowPlayingManager,
         audioQualityManager: AudioQualityManager
     ) {
         _settings = ObservedObject(wrappedValue: settings)
-        self.mediaInfo = mediaInfo
+        _manager = ObservedObject(wrappedValue: manager)
         _audioQualityManager = ObservedObject(wrappedValue: audioQualityManager)
         _maximumCharactersInput = State(initialValue: String(settings.maximumCharacters))
     }
@@ -116,11 +117,20 @@ private struct DisplayPreferencesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button(L10n.text(settings.presentationMode == .immersive ? .switchToClassic : .switchToImmersive)) {
-                    settings.presentationMode = settings.presentationMode == .immersive ? .classic : .immersive
+                HStack(alignment: .center, spacing: 12) {
+                    Text(L10n.text(settings.presentationMode == .immersive ? .configureClassicHint : .configureImmersiveHint,
+                                   language: settings.language))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(L10n.text(settings.presentationMode == .immersive ? .switchToClassic : .switchToImmersive)) {
+                        settings.presentationMode = settings.presentationMode == .immersive ? .classic : .immersive
+                    }
+                    .buttonStyle(.bordered)
+                    .fixedSize()
+                    .disabled(settings.presentationMode == .classic && !supportsImmersive)
                 }
-                .buttonStyle(.bordered)
-                .disabled(settings.presentationMode == .classic && !supportsImmersive)
 
                 if settings.presentationMode == .immersive, let issue = spectrum.issue {
                     VStack(alignment: .leading, spacing: 6) {
@@ -142,109 +152,148 @@ private struct DisplayPreferencesView: View {
                 }
             }
 
-            Section(L10n.text(.menuBarDisplay)) {
-                Picker(L10n.text(.displayContent), selection: $settings.displayMode) {
-                    ForEach(MenuBarDisplayMode.allCases) { mode in
-                        VStack(alignment: .leading) {
-                            Text(mode.displayName)
-                            Text(mode.example)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .tag(mode)
-                    }
-                }
-                .pickerStyle(.radioGroup)
-
-                Toggle(
-                    L10n.text(.hideWhenNoMedia),
-                    isOn: $settings.hideStatusItemWhenNoMedia
-                )
-
-                Picker(L10n.text(.fontWeight), selection: $settings.fontWeight) {
-                    ForEach(MenuBarFontWeight.allCases) { weight in
-                        Text(weight.displayName).tag(weight)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-            .disabled(settings.presentationMode == .immersive)
-            .opacity(settings.presentationMode == .immersive ? 0.5 : 1)
-
-            Section(L10n.text(.scrollingDisplay)) {
-                HStack(spacing: 8) {
-                    Text(L10n.text(.maximumCharacters))
-                        .font(.body)
-                    Spacer(minLength: 16)
-
-                    Button {
-                        adjustMaximumCharacters(by: -MarqueeSettingRange.characterStep)
-                    } label: {
-                        Image(systemName: "minus")
-                    }
-                    .disabled(settings.maximumCharacters <= MarqueeSettingRange.minimumCharacters)
-
-                    TextField("", text: $maximumCharactersInput)
-                        .labelsHidden()
-                        .frame(width: 42)
-                        .multilineTextAlignment(.center)
-                        .focused($isMaximumCharactersFieldFocused)
-                        .onSubmit(commitMaximumCharactersInput)
-                        .onChange(of: maximumCharactersInput) { _, newValue in
-                            applyValidMaximumCharacters(newValue)
-                        }
-
-                    Button {
-                        adjustMaximumCharacters(by: MarqueeSettingRange.characterStep)
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .disabled(settings.maximumCharacters >= MarqueeSettingRange.maximumCharacters)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-
-                Text(
-                    String(
-                        format: L10n.text(.characterRange),
-                        locale: settings.language.locale,
-                        MarqueeSettingRange.minimumCharacters,
-                        MarqueeSettingRange.maximumCharacters
+            Section(L10n.text(.preview)) {
+                if settings.presentationMode == .immersive {
+                    ImmersivePreview(
+                        manager: manager, sampleMedia: Self.previewMedia.replacingPlaybackState(with: .paused),
+                        settings: settings, quality: audioQualityManager, meter: spectrum.meter
                     )
-                )
-                .font(.caption)
-                .foregroundColor(isMaximumCharactersInputValid ? .secondary : .red)
+                    if mediaInfo == nil {
+                        Text(L10n.text(.previewSample, language: settings.language))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        Image(systemName: previewPresentation.iconName)
+                        if !previewPresentation.title.isEmpty {
+                            MarqueeTextPreview(presentation: previewPresentation)
+                                .frame(
+                                    width: previewPresentation.textViewportWidth,
+                                    height: 18
+                                )
+                        }
+                        if let quality = audioQualityManager.quality {
+                            QualityBadgeView(tier: quality.tier)
+                        }
+                    }
+                    .font(.system(size: 13))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+                }
 
-                Toggle(L10n.text(.autoScroll), isOn: $settings.scrollingEnabled)
+                if mediaInfo == nil {
+                    Label(
+                        L10n.text(.noMediaWarning),
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                }
+            }
 
-                if settings.scrollingEnabled {
-                    Picker(L10n.text(.scrollingMode), selection: $settings.marqueeMode) {
-                        ForEach(MarqueeMode.allCases) { mode in
-                            Text(mode.displayName).tag(mode)
+            if settings.presentationMode == .classic {
+                Section(L10n.text(.menuBarDisplay)) {
+                    Picker(L10n.text(.displayContent), selection: $settings.displayMode) {
+                        ForEach(MenuBarDisplayMode.allCases) { mode in
+                            VStack(alignment: .leading) {
+                                Text(mode.displayName)
+                                Text(mode.example)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .tag(mode)
+                        }
+                    }
+                    .pickerStyle(.radioGroup)
+
+                    Toggle(
+                        L10n.text(.hideWhenNoMedia),
+                        isOn: $settings.hideStatusItemWhenNoMedia
+                    )
+
+                    Picker(L10n.text(.fontWeight), selection: $settings.fontWeight) {
+                        ForEach(MenuBarFontWeight.allCases) { weight in
+                            Text(weight.displayName).tag(weight)
                         }
                     }
                     .pickerStyle(.segmented)
+                }
 
-                    LabeledContent(L10n.text(.scrollingSpeed)) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "tortoise.fill")
-                                .foregroundStyle(.secondary)
-                            Slider(
-                                value: $settings.scrollingSpeed,
-                                in: MarqueeSettingRange.minimumSpeed...MarqueeSettingRange.maximumSpeed,
-                                step: MarqueeSettingRange.speedStep
-                            )
-                            Image(systemName: "hare.fill")
-                                .foregroundStyle(.secondary)
-                            Text("\(Int(settings.scrollingSpeed)) pt/s")
-                                .monospacedDigit()
-                                .frame(width: 58, alignment: .trailing)
+                Section(L10n.text(.scrollingDisplay)) {
+                    HStack(spacing: 8) {
+                        Text(L10n.text(.maximumCharacters))
+                            .font(.body)
+                        Spacer(minLength: 16)
+
+                        Button {
+                            adjustMaximumCharacters(by: -MarqueeSettingRange.characterStep)
+                        } label: {
+                            Image(systemName: "minus")
+                        }
+                        .disabled(settings.maximumCharacters <= MarqueeSettingRange.minimumCharacters)
+
+                        TextField("", text: $maximumCharactersInput)
+                            .labelsHidden()
+                            .frame(width: 42)
+                            .multilineTextAlignment(.center)
+                            .focused($isMaximumCharactersFieldFocused)
+                            .onSubmit(commitMaximumCharactersInput)
+                            .onChange(of: maximumCharactersInput) { _, newValue in
+                                applyValidMaximumCharacters(newValue)
+                            }
+
+                        Button {
+                            adjustMaximumCharacters(by: MarqueeSettingRange.characterStep)
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .disabled(settings.maximumCharacters >= MarqueeSettingRange.maximumCharacters)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Text(
+                        String(
+                            format: L10n.text(.characterRange),
+                            locale: settings.language.locale,
+                            MarqueeSettingRange.minimumCharacters,
+                            MarqueeSettingRange.maximumCharacters
+                        )
+                    )
+                    .font(.caption)
+                    .foregroundColor(isMaximumCharactersInputValid ? .secondary : .red)
+
+                    Toggle(L10n.text(.autoScroll), isOn: $settings.scrollingEnabled)
+
+                    if settings.scrollingEnabled {
+                        Picker(L10n.text(.scrollingMode), selection: $settings.marqueeMode) {
+                            ForEach(MarqueeMode.allCases) { mode in
+                                Text(mode.displayName).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+
+                        LabeledContent(L10n.text(.scrollingSpeed)) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "tortoise.fill")
+                                    .foregroundStyle(.secondary)
+                                Slider(
+                                    value: $settings.scrollingSpeed,
+                                    in: MarqueeSettingRange.minimumSpeed...MarqueeSettingRange.maximumSpeed,
+                                    step: MarqueeSettingRange.speedStep
+                                )
+                                Image(systemName: "hare.fill")
+                                    .foregroundStyle(.secondary)
+                                Text("\(Int(settings.scrollingSpeed)) pt/s")
+                                    .monospacedDigit()
+                                    .frame(width: 58, alignment: .trailing)
+                            }
                         }
                     }
                 }
             }
-            .disabled(settings.presentationMode == .immersive)
-            .opacity(settings.presentationMode == .immersive ? 0.5 : 1)
 
             Section(L10n.text(.qualityRecognition)) {
                 Toggle(
@@ -274,38 +323,6 @@ private struct DisplayPreferencesView: View {
                 }
             }
 
-            Section(L10n.text(.preview)) {
-                HStack(spacing: 6) {
-                    Image(systemName: previewPresentation.iconName)
-                    if !previewPresentation.title.isEmpty {
-                        MarqueeTextPreview(presentation: previewPresentation)
-                            .frame(
-                                width: previewPresentation.textViewportWidth,
-                                height: 18
-                            )
-                    }
-                    if let quality = audioQualityManager.quality {
-                        QualityBadgeView(tier: quality.tier)
-                    }
-                }
-                .font(.system(size: 13))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
-
-                Text(L10n.text(.settingsApplyImmediately))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                if mediaInfo == nil {
-                    Label(
-                        L10n.text(.noMediaWarning),
-                        systemImage: "exclamationmark.triangle"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                }
-            }
         }
         .formStyle(.grouped)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in

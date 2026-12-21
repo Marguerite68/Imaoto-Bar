@@ -10,13 +10,15 @@ final class NotchPanel: NSPanel {
     private var trim: Task<Void, Never>?
     private var transition: Task<Void, Never>?
     private(set) var isPresenting = false
+    private(set) var isSuppressedForFullScreen = false
+    private var fullScreenMonitor: NotchFullScreenMonitor?
     private var outsideClick: Any?
     private var localClick: Any?
     weak var infoButton: NotchInfoButton.Control?
     var onMenu: ((NSEvent, NSView) -> Void)?
 
     init(layout: NotchLayout, manager: NowPlayingManager, settings: AppSettings, quality: AudioQualityManager,
-         spectrum: SpectrumSession) {
+         spectrum: SpectrumSession, fullScreenCheck: (() -> Bool)? = nil) {
         self.layout = layout
         super.init(contentRect: layout.panel, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
@@ -26,8 +28,8 @@ final class NotchPanel: NSPanel {
         hidesOnDeactivate = false
         isMovable = false
         level = .statusBar
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        let host = NSHostingView(rootView: NotchView(layout: layout, state: state,
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenNone, .ignoresCycle]
+        let host = NSHostingView(rootView: NotchContentView(layout: layout, state: state,
                                                      manager: manager, settings: settings, quality: quality,
                                                      meter: spectrum.meter))
         host.sizingOptions = []
@@ -53,12 +55,20 @@ final class NotchPanel: NSPanel {
         .sink { [weak spectrum] source in spectrum?.select(source) }
         contentView = container
         setFrame(layout.compactPanel, display: false)
+        fullScreenMonitor = NotchFullScreenMonitor(camera: layout.camera, detect: fullScreenCheck) { [weak self] hidden in
+            self?.setFullScreenSuppressed(hidden)
+        }
     }
 
     func present() {
         guard !isPresenting else { return }
-        transition?.cancel()
         isPresenting = true
+        fullScreenMonitor?.start()
+        if !isSuppressedForFullScreen { show() }
+    }
+
+    private func show() {
+        transition?.cancel()
         ignoresMouseEvents = false
         if isVisible {
             state.present = true
@@ -78,6 +88,8 @@ final class NotchPanel: NSPanel {
         guard isPresenting else { return }
         transition?.cancel()
         isPresenting = false
+        fullScreenMonitor?.stop()
+        isSuppressedForFullScreen = false
         ignoresMouseEvents = true
         state.present = false
         setExpanded(false)
@@ -90,6 +102,9 @@ final class NotchPanel: NSPanel {
     }
 
     func detach() {
+        isPresenting = false
+        fullScreenMonitor?.stop()
+        isSuppressedForFullScreen = false
         infoButton?.dismiss()
         state.present = false
         spectrumObserver?.cancel()
@@ -97,6 +112,26 @@ final class NotchPanel: NSPanel {
         trim?.cancel()
         removeMonitors()
         orderOut(nil)
+    }
+
+    private func setFullScreenSuppressed(_ suppressed: Bool) {
+        guard isSuppressedForFullScreen != suppressed else { return }
+        isSuppressedForFullScreen = suppressed
+        guard isPresenting else { return }
+        if suppressed {
+            // Stop capture and dismiss any explanation immediately. In particular,
+            // don't leave a shrinking overlay above the entering full-screen video.
+            transition?.cancel()
+            state.present = false
+            setExpanded(false)
+            infoButton?.dismiss()
+            ignoresMouseEvents = true
+            orderOut(nil)
+            trim?.cancel()
+            setFrame(layout.compactPanel, display: false)
+        } else {
+            show()
+        }
     }
 
     override var canBecomeKey: Bool { false }
@@ -158,96 +193,5 @@ final class NotchPanel: NSPanel {
     deinit {
         if let outsideClick { NSEvent.removeMonitor(outsideClick) }
         if let localClick { NSEvent.removeMonitor(localClick) }
-    }
-}
-
-private final class NotchState: ObservableObject {
-    @Published var present = false
-    @Published var expanded = false
-}
-
-private struct NotchShape: Shape {
-    let layout: NotchLayout
-    var animatableData: AnimatablePair<CGFloat, CGFloat>
-
-    func path(in rect: CGRect) -> Path {
-        Path(layout.outline(expansion: animatableData.first, presence: animatableData.second))
-    }
-}
-
-private struct NotchView: View {
-    let layout: NotchLayout
-    @ObservedObject var state: NotchState
-    @ObservedObject var manager: NowPlayingManager
-    @ObservedObject var settings: AppSettings
-    @ObservedObject var quality: AudioQualityManager
-    let meter: SpectrumMeter
-    @State private var lastTrack: MediaInfo?
-    @State private var tint = ArtworkTint.neutral
-    @State private var hovering = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let media = manager.mediaInfo ?? lastTrack
-        let visible = state.present
-        let preview = visible && hovering && !reduceMotion && !state.expanded
-        let expansion: CGFloat = state.expanded ? 1 : (preview ? NotchLayout.hoverExpansion : 0)
-        let presence: CGFloat = visible || reduceMotion ? 1 : 0
-        let shape = NotchShape(layout: layout, animatableData: .init(expansion, presence))
-        let compact = layout.compactCover(hovering: preview)
-        let cover = state.expanded ? layout.expandedCover : compact
-        let slide = (1 - presence) * layout.wing / 2
-        let rightCenter = layout.panel.width - compact.midX - slide
-
-        ZStack(alignment: .topLeading) {
-            if let media {
-                if !state.expanded {
-                    Group {
-                        if media.playbackState == .paused {
-                            Image(systemName: "pause.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                        } else {
-                            SpectrumBars(meter: meter, tint: tint)
-                        }
-                    }
-                    .position(x: rightCenter, y: compact.midY)
-                    .transition(.opacity)
-                }
-
-                NotchMetadata(language: settings.language, media: media, recognitionEnabled: settings.audioQualityRecognitionEnabled,
-                              quality: quality.quality, unavailableReason: quality.unavailableReason)
-                    .frame(width: layout.metadata.width, height: layout.metadata.height, alignment: .leading)
-                    .position(x: layout.metadata.midX, y: layout.metadata.midY)
-                    .opacity(state.expanded ? 1 : 0)
-                    .offset(y: state.expanded || reduceMotion ? 0 : -14)
-                    .accessibilityHidden(!state.expanded)
-
-                // Keep the same artwork task and image alive through both directions.
-                ZStack {
-                    AlbumArtworkView(mediaInfo: media, size: cover.width, cornerRadius: state.expanded ? 10 : 4,
-                                     onTint: { tint = $0 })
-                        .id(media.id)
-                        .transition(.opacity)
-                }
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: media.id)
-                .position(x: cover.midX + slide, y: cover.midY)
-            }
-        }
-        .frame(width: layout.panel.width, height: layout.panel.height, alignment: .topLeading)
-        .opacity(visible ? 1 : 0)
-        .environment(\.colorScheme, .dark)
-        .foregroundStyle(.white)
-        .background(Color.black)
-        .mask(shape)
-        .opacity(reduceMotion && !visible ? 0 : 1)
-        .onAppear { lastTrack = manager.mediaInfo }
-        .onChange(of: manager.mediaInfo) { _, info in if let track = info { lastTrack = track } }
-        .contentShape(shape)
-        .onHover { hovering = $0 }
-        .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.82),
-                   value: expansion)
-        .animation(reduceMotion ? .easeInOut(duration: 0.16) :
-                    .timingCurve(0.22, 0.78, 0.22, 1, duration: 0.38), value: visible)
     }
 }

@@ -114,6 +114,22 @@ struct NotchHarness {
         precondition(sample.camera == CGRect(x: -824, y: 1044, width: 179, height: 32))
         precondition(sample.panel.midX == sample.camera.midX && sample.panel.maxY == screen.maxY)
         let cover = sample.compactCover(hovering: false)
+        for step in 0...100 {
+            let progress = CGFloat(step) / 100
+            let moving = NotchArtworkMotion.frame(compact: cover, expanded: sample.expandedCover, progress: progress)
+            let shape = sample.outline(expansion: progress)
+            for x in [moving.minX + 0.1, moving.maxX - 0.1] {
+                for y in [moving.minY + 0.1, moving.maxY - 0.1] {
+                    precondition(shape.contains(CGPoint(x: x, y: y)), "artwork leaves the notch at \(progress)")
+                }
+            }
+            precondition((0...1).contains(NotchArtworkMotion.haze(progress)))
+        }
+        precondition(NotchArtworkMotion.haze(0) == 0 && NotchArtworkMotion.haze(1) == 0)
+        precondition(NotchArtworkMotion.haze(0.5) == 1)
+        precondition(NotchArtworkMotion.frame(compact: cover, expanded: sample.expandedCover, progress: -0.1) == cover)
+        precondition(NotchArtworkMotion.frame(compact: cover, expanded: sample.expandedCover, progress: 1.1) == sample.expandedCover)
+        print("PASS: artwork motion stays inside the notch, defocuses in transit and clamps spring overshoot")
         let edgeX = (sample.panel.width - sample.camera.width) / 2 - sample.wing
         precondition(sample.outline(expansion: 0).boundingBoxOfPath.height == sample.camera.height + 1)
         precondition(cover.minX - edgeX == 5 && cover.minY == 5 && sample.compactHeight - cover.maxY == 5)
@@ -230,7 +246,7 @@ struct NotchHarness {
             precondition(hasVisibleContent(in: bars), "missing right spectrum")
             spectrum.meter.update([])
             settle(0.24)
-            precondition(!hasVisibleContent(in: rightWing), "quality must not appear in compact mode")
+            precondition(hasVisibleContent(in: bars), "silent playback must retain the five dots")
             provider.onMediaChanged?(track.replacingPlaybackState(with: .paused))
             settle(0.24)
             precondition(hasVisibleContent(in: rightWing), "pause indicator missing")
