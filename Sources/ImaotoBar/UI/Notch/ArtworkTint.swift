@@ -59,6 +59,13 @@ actor ArtworkTintCache {
     private var entries: [String: ArtworkTint] = [:]
     private var order: [String] = []
 
+    func tint(trackID: String, url: URL) async -> ArtworkTint {
+        if let cached = entries[trackID + "\u{0}" + url.absoluteString] { return cached }
+        guard !Task.isCancelled, let image = await artworkThumbnail(url: url, maxSize: 64),
+              !Task.isCancelled else { return .neutral }
+        return tint(for: image, trackID: trackID, url: url)
+    }
+
     func tint(for image: CGImage, trackID: String, url: URL) -> ArtworkTint {
         // Music reuses two file names for different tracks.
         let key = trackID + "\u{0}" + url.absoluteString

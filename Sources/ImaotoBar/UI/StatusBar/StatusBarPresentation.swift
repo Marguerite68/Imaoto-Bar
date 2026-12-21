@@ -12,7 +12,9 @@ struct StatusBarPresentation {
     let statusItemLength: CGFloat
     let textViewportWidth: CGFloat
     let shouldScroll: Bool
+    let spectrumSource: MediaSource?
     let isPlaying: Bool
+    let artworkURL: URL?
     let trackID: String
     let marqueeMode: MarqueeMode
     let scrollingSpeed: CGFloat
@@ -39,6 +41,8 @@ struct StatusBarPresentation {
         let hasOverflow = fullText.count > maximumCharacters
         shouldScroll = scrollingEnabled && hasOverflow
         isPlaying = mediaInfo?.playbackState == .playing
+        spectrumSource = isPlaying ? mediaInfo?.application : nil
+        artworkURL = mediaInfo?.artworkURL
         trackID = mediaInfo?.id ?? "no-media"
         self.marqueeMode = marqueeMode
         self.scrollingSpeed = CGFloat(scrollingSpeed)
@@ -131,7 +135,8 @@ final class StatusBarPresentationObserver {
             .eraseToAnyPublisher()
             ?? Just<VerifiedAudioQuality?>(nil).eraseToAnyPublisher()
         let visibleMedia = manager.$mediaInfo.removeDuplicates { a, b in
-            a?.id == b?.id && a?.menuBarText == b?.menuBarText && a?.playbackState == b?.playbackState
+            a?.application == b?.application && a?.id == b?.id && a?.artworkURL == b?.artworkURL
+                && a?.menuBarText == b?.menuBarText && a?.playbackState == b?.playbackState
         }
         let playback = Publishers.CombineLatest(visibleMedia, qualityPublisher.removeDuplicates { $0?.tier == $1?.tier })
 

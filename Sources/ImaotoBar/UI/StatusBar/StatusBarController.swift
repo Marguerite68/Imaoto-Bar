@@ -102,13 +102,26 @@ final class StatusBarController: NSObject, ObservableObject {
             settings: settings,
             audioQualityManager: audioQualityManager
         ) { [weak self] presentation in
-            self?.updateStatusButton(with: presentation)
+            guard let self else { return }
+            // Media can arrive one run-loop turn before the notch is presented.
+            // Let switchPresentation apply this snapshot without briefly opening
+            // a classic capture and artwork request first.
+            if presentation.isPlaying, self.notch?.isPresenting != true,
+               self.settings.presentationMode == .immersive, NotchLayout.current != nil {
+                self.lastPresentation = presentation
+                return
+            }
+            self.updateStatusButton(with: presentation)
         }
     }
 
     private func updateStatusButton(with presentation: StatusBarPresentation) {
         lastPresentation = presentation
         let hidden = notch?.isPresenting == true || presentation.isHidden
+        // The notch manages capture itself while presenting, including full-screen suppression.
+        if notch?.isPresenting != true {
+            spectrum.select(hidden ? nil : presentation.spectrumSource)
+        }
         statusItem.isVisible = !hidden
         if hidden {
             statusItemContentView.clear()
@@ -120,7 +133,7 @@ final class StatusBarController: NSObject, ObservableObject {
         button.toolTip = presentation.accessibilityLabel
         statusItem.length = presentation.statusItemLength
         statusItemContentView.frame = button.bounds
-        statusItemContentView.update(with: presentation)
+        statusItemContentView.update(with: presentation, spectrum: spectrum)
     }
 
     @objc private func handleStatusButtonClick(_ sender: NSStatusBarButton) {

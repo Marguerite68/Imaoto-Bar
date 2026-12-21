@@ -95,8 +95,7 @@ private struct DisplayPreferencesView: View {
     }
 
     private var previewPresentation: StatusBarPresentation {
-        let previewMedia = (mediaInfo ?? Self.previewMedia)
-            .replacingPlaybackState(with: .playing)
+        let previewMedia = mediaInfo ?? Self.previewMedia.replacingPlaybackState(with: .playing)
         return StatusBarPresentation(
             mediaInfo: previewMedia,
             displayMode: settings.displayMode,
@@ -132,7 +131,7 @@ private struct DisplayPreferencesView: View {
                     .disabled(settings.presentationMode == .classic && !supportsImmersive)
                 }
 
-                if settings.presentationMode == .immersive, let issue = spectrum.issue {
+                if let issue = spectrum.issue {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L10n.text(issue == .silent ? .spectrumSilent : .spectrumUnavailable))
                             .font(.caption)
@@ -165,7 +164,9 @@ private struct DisplayPreferencesView: View {
                     }
                 } else {
                     HStack(spacing: 6) {
-                        Image(systemName: previewPresentation.iconName)
+                        ClassicPlaybackIconPreview(presentation: previewPresentation, spectrum: spectrum)
+                            .frame(width: MenuBarLayout.iconWidth, height: MenuBarLayout.iconWidth)
+                            .accessibilityHidden(true)
                         if !previewPresentation.title.isEmpty {
                             MarqueeTextPreview(presentation: previewPresentation)
                                 .frame(
@@ -199,9 +200,13 @@ private struct DisplayPreferencesView: View {
                         ForEach(MenuBarDisplayMode.allCases) { mode in
                             VStack(alignment: .leading) {
                                 Text(mode.displayName)
-                                Text(mode.example)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                HStack(spacing: 4) {
+                                    Image(systemName: "waveform")
+                                    if let text = mode.exampleText { Text(verbatim: text) }
+                                }
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
                             }
                             .tag(mode)
                         }

@@ -167,10 +167,10 @@ final class MarqueeLayerView: NSView {
 
 @MainActor
 final class StatusItemContentView: NSView {
-    private let iconView = NSImageView()
-    private var iconName: String?
+    private let iconView = ClassicPlaybackIcon(frame: .zero)
 
     func clear() {
+        iconView.clear()
         marqueeView.clear()
         qualityBadgeView.update(tier: nil)
     }
@@ -182,7 +182,6 @@ final class StatusItemContentView: NSView {
         addSubview(iconView)
         addSubview(marqueeView)
         addSubview(qualityBadgeView)
-        iconView.imageScaling = .scaleProportionallyDown
         qualityBadgeView.isHidden = true
     }
 
@@ -222,13 +221,8 @@ final class StatusItemContentView: NSView {
         )
     }
 
-    func update(with presentation: StatusBarPresentation) {
-        if iconName != presentation.iconName {
-            iconName = presentation.iconName
-            let image = NSImage(systemSymbolName: presentation.iconName, accessibilityDescription: "ImaotoBar")
-            image?.isTemplate = true
-            iconView.image = image
-        }
+    func update(with presentation: StatusBarPresentation, spectrum: SpectrumSession) {
+        iconView.update(presentation, spectrum: spectrum)
         qualityBadgeView.update(tier: presentation.qualityBadge)
         marqueeView.isHidden = presentation.title.isEmpty
         marqueeView.update(with: presentation)

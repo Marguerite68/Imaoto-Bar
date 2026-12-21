@@ -23,14 +23,14 @@ enum MenuBarDisplayMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var example: String {
+    var exampleText: String? {
         switch self {
         case .iconOnly:
-            "♫"
+            nil
         case .title:
-            "♫ Blinding Lights"
+            "Blinding Lights"
         case .titleAndArtist:
-            "♫ Blinding Lights · The Weeknd"
+            "Blinding Lights · The Weeknd"
         }
     }
 

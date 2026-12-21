@@ -53,25 +53,7 @@ struct AlbumArtworkView: View {
             // Immersive mode needs the pixels for both display and color extraction.
             // Fetch remote artwork once, with the lifetime of this track's view.
             guard url.isFileURL || onTint != nil else { return }
-            let data: Data?
-            if url.isFileURL {
-                data = nil
-            } else {
-                data = try? await URLSession.shared.data(from: url).0
-                guard !Task.isCancelled else { return }
-                guard data != nil else { onTint?(.neutral); return }
-            }
-            let image = await Task.detached(priority: .utility) { () -> CGImage? in
-                let source = data.map { CGImageSourceCreateWithData($0 as CFData, nil) }
-                    ?? CGImageSourceCreateWithURL(url as CFURL, nil)
-                guard let source else { return nil }
-                let options: [CFString: Any] = [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 512,
-                    kCGImageSourceShouldCacheImmediately: true
-                ]
-                return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-            }.value
+            let image = await artworkThumbnail(url: url, maxSize: 512)
             guard !Task.isCancelled else { return }
             guard let image else { onTint?(.neutral); return }
             decodedImage = NSImage(cgImage: image, size: .zero)
@@ -95,4 +77,25 @@ struct AlbumArtworkView: View {
                 .foregroundStyle(Color(nsColor: .lightGray))
         }
     }
+}
+
+func artworkThumbnail(url: URL, maxSize: Int) async -> CGImage? {
+    let data: Data?
+    if url.isFileURL {
+        data = nil
+    } else {
+        data = try? await URLSession.shared.data(from: url).0
+        guard !Task.isCancelled, data != nil else { return nil }
+    }
+    return await Task.detached(priority: .utility) { () -> CGImage? in
+        let source = data.map { CGImageSourceCreateWithData($0 as CFData, nil) }
+            ?? CGImageSourceCreateWithURL(url as CFURL, nil)
+        guard let source else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxSize,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }.value
 }

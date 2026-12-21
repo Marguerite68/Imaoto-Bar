@@ -56,16 +56,46 @@ struct NotchHarness {
         func settle(_ delay: TimeInterval = 0.12) {
             RunLoop.current.run(until: Date().addingTimeInterval(delay))
         }
-        session.select(.appleMusic)
+        let icon = ClassicPlaybackIcon(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
+        let track = MediaInfo(id: "classic", title: "Classic", artist: "Test", album: "Test",
+                              artworkURL: nil, application: .appleMusic, playbackState: .playing)
+        let playing = StatusBarPresentation(mediaInfo: track, displayMode: .title)
+        let paused = StatusBarPresentation(mediaInfo: track.replacingPlaybackState(with: .paused),
+                                           displayMode: .title)
+        icon.update(playing, spectrum: session)
+        icon.layoutSubtreeIfNeeded()
+        let bars = icon.subviews.compactMap { $0 as? CapsuleSpectrumHostView }.first!
+        let symbol = icon.subviews.compactMap { $0 as? NSImageView }.first!
+        precondition(bars.frame == icon.bounds && bars.capsuleCount == 5)
+        session.select(playing.spectrumSource)
         settle(0.4)
+        precondition(bars.isHidden && !symbol.isHidden && symbol.image != nil)
         precondition(session.issue == .unavailable && attempts == [100])
         session.retry()
         settle(0.5)
         precondition(attempts == [100, 100, 100] && session.meter.levels == signal)
+        precondition(!bars.isHidden && symbol.isHidden && !bars.isPaused)
         publish?([])
+        precondition(bars.isHidden && !symbol.isHidden)
         precondition(session.issue == .silent && session.meter.levels.allSatisfy { $0 == 0 })
         publish?(signal)
         precondition(session.issue == nil)
+        precondition(!bars.isHidden && symbol.isHidden)
+        let artwork = MediaInfo(id: "cover", title: "Cover", artist: nil, album: nil,
+                                artworkURL: URL(fileURLWithPath: "Resources/Assets/AppIconArtwork.png"),
+                                application: .appleMusic, playbackState: .playing)
+        let covered = StatusBarPresentation(mediaInfo: artwork, displayMode: .title)
+        icon.update(covered, spectrum: session)
+        icon.update(playing, spectrum: session)
+        settle()
+        precondition(bars.barColor == .labelColor)
+        icon.update(covered, spectrum: session)
+        settle(0.4)
+        precondition(bars.barColor != .labelColor || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
+        icon.update(paused, spectrum: session)
+        precondition(paused.spectrumSource == nil && bars.isHidden && !symbol.isHidden)
+        precondition(playing.statusItemLength == paused.statusItemLength)
+        print("PASS: classic icon geometry, live levels, fallback, recovery and pause")
         let stale = publish
         events.post(name: NSWorkspace.willSleepNotification, object: nil)
         settle()
@@ -100,6 +130,17 @@ struct NotchHarness {
         ctx.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
         let red = ArtworkTint.sample(ctx.makeImage()!)
         precondition(red.red > red.blue && red.red <= 0.73 && red.blue >= 0.34)
+        for dark in [true, false] {
+            precondition(ArtworkTint.neutral.classicColor(dark: dark, highContrast: false) == nil)
+            precondition(blue.classicColor(dark: dark, highContrast: true) == nil)
+            let color = blue.classicColor(dark: dark, highContrast: false)!
+            precondition(color.blueComponent > color.redComponent)
+            precondition(dark ? color.greenComponent > blue.green : color.greenComponent < blue.green)
+            let lowContrast = dark ? ArtworkTint(red: 0.1, green: 0, blue: 0)
+                                   : ArtworkTint(red: 1, green: 0.9, blue: 1)
+            precondition(lowContrast.classicColor(dark: dark, highContrast: false) == nil)
+        }
+        print("PASS: classic light/dark tint, hue preservation, contrast and grayscale fallback")
         print("PASS: neutral fallback, white border exclusion and muted cover colors")
     }
 
@@ -338,7 +379,8 @@ struct NotchHarness {
         precondition(!app.isActive, "notch took foreground focus")
         provider.onMediaChanged?(nil)
         var starts = 0
-        let startup = SpectrumSession(resolve: { _ in 123 }) { _, _ in
+        let startup = SpectrumSession(resolve: { _ in 123 }) { _, publish in
+            publish([0.2, 0.4, 0.7, 0.3, 0.1])
             starts += 1
             try await Task.sleep(for: .seconds(30))
         }
@@ -361,6 +403,7 @@ struct NotchHarness {
                 precondition(settings.presentationMode == .classic)
                 precondition(panels[0].isVisible && !panels[0].isPresenting)
                 RunLoop.current.run(until: Date().addingTimeInterval(0.08))
+                precondition(startup.meter.levels[2] == 0.7)
                 let classicMenu = controller.makeContextMenu()
                 precondition(classicMenu.items[0].state == .on)
                 classicMenu.performActionForItem(at: 1)
