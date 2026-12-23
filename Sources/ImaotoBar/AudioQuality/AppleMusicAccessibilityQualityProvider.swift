@@ -180,6 +180,18 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
         from evidence: [String],
         providerIdentifier: String
     ) -> VerifiedAudioQuality? {
+        // Match the entire playback badge, excluding settings and availability hints.
+        let atmosLabels = AppLanguage.allCases.map { AudioQualityTier.dolbyAtmos.displayName(language: $0) }
+        if let label = evidence.first(where: { value in
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return atmosLabels.contains { trimmed.caseInsensitiveCompare($0) == .orderedSame }
+        }) {
+            return VerifiedAudioQuality(
+                tier: .dolbyAtmos, sampleRate: nil, bitDepth: nil, bitRate: nil,
+                evidenceDescription: label, providerIdentifier: providerIdentifier
+            )
+        }
+
         let joined = evidence.joined(separator: " | ")
         let normalized = joined.folding(
             options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],

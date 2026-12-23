@@ -3,6 +3,7 @@ import Foundation
 enum AudioQualityTier: String, Hashable, Sendable {
     case lossless
     case hiResLossless
+    case dolbyAtmos
 
     var displayName: String { displayName(language: .current) }
 
@@ -10,6 +11,7 @@ enum AudioQualityTier: String, Hashable, Sendable {
         switch self {
         case .lossless: L10n.text(.lossless, language: language)
         case .hiResLossless: L10n.text(.hiResLossless, language: language)
+        case .dolbyAtmos: L10n.text(.dolbyAtmos, language: language)
         }
     }
 
@@ -17,6 +19,7 @@ enum AudioQualityTier: String, Hashable, Sendable {
         switch self {
         case .lossless: "LOSSLESS"
         case .hiResLossless: "HI-RES"
+        case .dolbyAtmos: "ATMOS"
         }
     }
 
@@ -24,6 +27,7 @@ enum AudioQualityTier: String, Hashable, Sendable {
         switch self {
         case .lossless: 47
         case .hiResLossless: 45
+        case .dolbyAtmos: 83
         }
     }
 
@@ -31,6 +35,7 @@ enum AudioQualityTier: String, Hashable, Sendable {
         switch self {
         case .lossless: "audioBadgeLosslessTemplate"
         case .hiResLossless: "audioBadgeHi-ResLosslessTemplate"
+        case .dolbyAtmos: "audioBadgeDolbyAtmosTemplate"
         }
     }
 }

@@ -309,6 +309,25 @@ struct MenuBarSizingHarness {
             exit(1)
         }
 
+        for label in ["杜比全景声", "杜比全景聲", "Dolby Atmos", "ドルビーアトモス", " DOLBY ATMOS "] {
+            guard let atmos = AppleMusicAccessibilityQualityProvider.parseQuality(
+                from: [label, "24-bit / 96 kHz"], providerIdentifier: "harness"
+            ), atmos.tier == .dolbyAtmos, atmos.sampleRate == nil, atmos.bitDepth == nil,
+               atmos.bitRate == nil else {
+                fputs("FAIL: Dolby Atmos playback label was parsed incorrectly\n", stderr)
+                exit(1)
+            }
+            let presentation = StatusBarPresentation(mediaInfo: mediaInfo, displayMode: .iconOnly, audioQuality: atmos)
+            precondition(presentation.qualityBadge == .dolbyAtmos)
+            precondition(presentation.statusItemLength >= MenuBarLayout.horizontalPadding * 2
+                + MenuBarLayout.iconWidth + AudioQualityTier.dolbyAtmos.badgeWidth)
+        }
+        for hint in ["Dolby Audio", "Dolby Atmos Off", "Available in Dolby Atmos", "下载杜比全景声", "空间音频"] {
+            precondition(AppleMusicAccessibilityQualityProvider.parseQuality(
+                from: [hint], providerIdentifier: "harness"
+            ) == nil)
+        }
+
         let parsedHiRes = AppleMusicAccessibilityQualityProvider.parseQuality(
             from: ["Hi-Res Lossless", "24-bit / 96 kHz"],
             providerIdentifier: "harness"
@@ -328,7 +347,12 @@ struct MenuBarSizingHarness {
             exit(1)
         }
 
+        guard let atmosQuality = AppleMusicAccessibilityQualityProvider.parseQuality(
+            from: ["杜比全景声"], providerIdentifier: "harness"
+        ) else { fatalError("Missing Atmos playback badge") }
         let backgroundProvider = SequenceAudioQualityProvider(results: [
+            .verified(losslessQuality),
+            .verified(atmosQuality),
             .verified(losslessQuality),
             .unavailable(.providerUnavailable)
         ])
@@ -346,6 +370,10 @@ struct MenuBarSizingHarness {
         )
         backgroundMediaProvider.publish(mediaInfo)
         try? await Task.sleep(for: .milliseconds(500))
+        await backgroundQualityManager.refresh()
+        precondition(backgroundQualityManager.quality == atmosQuality)
+        await backgroundQualityManager.refresh()
+        precondition(backgroundQualityManager.quality == losslessQuality)
         await backgroundQualityManager.refresh()
         guard backgroundQualityManager.quality == losslessQuality else {
             fputs("FAIL: closing the Music window discarded verified quality for the same track\n", stderr)
