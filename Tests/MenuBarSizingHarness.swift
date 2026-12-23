@@ -369,12 +369,14 @@ struct MenuBarSizingHarness {
             isAccessibilityTrusted: { true }
         )
         backgroundMediaProvider.publish(mediaInfo)
-        try? await Task.sleep(for: .milliseconds(500))
-        await backgroundQualityManager.refresh()
-        precondition(backgroundQualityManager.quality == atmosQuality)
         await backgroundQualityManager.refresh()
         precondition(backgroundQualityManager.quality == losslessQuality)
-        await backgroundQualityManager.refresh()
+        try? await Task.sleep(for: .milliseconds(800))
+        precondition(backgroundQualityManager.quality == atmosQuality)
+        try? await Task.sleep(for: .milliseconds(1000))
+        precondition(backgroundQualityManager.quality == losslessQuality)
+        try? await Task.sleep(for: .milliseconds(1500))
+        precondition(backgroundQualityManager.unavailableReason == .providerUnavailable)
         guard backgroundQualityManager.quality == losslessQuality else {
             fputs("FAIL: closing the Music window discarded verified quality for the same track\n", stderr)
             exit(1)
@@ -437,7 +439,7 @@ struct MenuBarSizingHarness {
         precondition(afterRetry == 2 && detector.quality == losslessQuality)
         try? await Task.sleep(for: .milliseconds(1100))
         let afterSuccess = await probe.calls
-        precondition(afterSuccess == 2)
+        precondition(afterSuccess == 3)
         feed.publish(mediaInfo.replacingPlaybackState(with: .paused))
         await detector.refresh()
         precondition(detector.quality == losslessQuality)
@@ -446,7 +448,7 @@ struct MenuBarSizingHarness {
         await detector.refresh()
         precondition(detector.quality == nil && detector.unavailableReason == .unsupportedSource)
         let inactiveCalls = await probe.calls
-        precondition(inactiveCalls == 2)
+        precondition(inactiveCalls == 3)
         feed.publish(nextTrack)
         await probe.waitForScan()
         feed.publish(mediaInfo)
@@ -607,11 +609,11 @@ private actor QualityProbe: AudioQualityProvider {
 
     func currentQuality(for mediaInfo: MediaInfo) async -> AudioQualityProviderResult {
         calls += 1
-        if calls == 3 {
+        if calls == 4 {
             await withCheckedContinuation { pending = $0 }
             return .verified(value)
         }
-        return calls == 2 ? .verified(value) : .unavailable(.providerUnavailable)
+        return (2...3).contains(calls) ? .verified(value) : .unavailable(.providerUnavailable)
     }
 
     func waitForScan() async {

@@ -207,7 +207,7 @@ final class StatusItemContentView: NSView {
         let badgeWidth = qualityBadgeView.isHidden ? 0 : qualityBadgeView.badgeWidth
         qualityBadgeView.frame = CGRect(
             x: bounds.width - MenuBarLayout.horizontalPadding - badgeWidth,
-            y: floor((bounds.height - 14) / 2),
+            y: floor((bounds.height - 14) / 2) - qualityBadgeView.verticalOffset,
             width: badgeWidth,
             height: 14
         )
@@ -249,6 +249,9 @@ private final class QualityBadgeNSView: NSView {
     var badgeWidth: CGFloat {
         tier?.badgeWidth ?? 0
     }
+
+    // Match the optical center of Music's compact Atmos lettering to our title.
+    var verticalOffset: CGFloat { tier == .dolbyAtmos ? 1 : 0 }
 
     override var isFlipped: Bool { true }
 

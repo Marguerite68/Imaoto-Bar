@@ -195,6 +195,9 @@ struct NotchHarness {
         precondition(sample.expandedCover.midY == sample.metadata.midY)
         let hires = VerifiedAudioQuality(tier: .hiResLossless, sampleRate: 192000,
                                          bitDepth: 24, bitRate: nil, evidenceDescription: "", providerIdentifier: "test")
+        let atmos = VerifiedAudioQuality(tier: .dolbyAtmos, sampleRate: nil, bitDepth: nil,
+                                         bitRate: nil, evidenceDescription: "Dolby Atmos", providerIdentifier: "test")
+        precondition(atmos.displaySummary == nil)
         precondition(hires.displaySummary == "24-bit · 192 kHz")
         var width = sample.camera.width
         for step in 0...20 {

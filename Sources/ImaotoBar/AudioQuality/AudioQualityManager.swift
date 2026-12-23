@@ -16,6 +16,8 @@ final class AudioQualityManager: ObservableObject {
     private var timer: Task<Void, Never>?
     private var sleeping = false
     private var stopped = false
+    private var monitoredID: String?
+    private var trackStart: ContinuousClock.Instant?
     private var retries = 0
     private static let retryDelays: [Duration] = [.milliseconds(500), .milliseconds(1500), .seconds(3)]
     private var cancellables = Set<AnyCancellable>()
@@ -83,6 +85,12 @@ final class AudioQualityManager: ObservableObject {
         }
         let releaseWindow = !enabled || media?.application != .appleMusic
         let inactive = !enabled || sleeping || media?.application != .appleMusic || media?.playbackState != .playing
+        // Music may publish the new track before its playback badge changes.
+        // Keep the original deadlines across window events and manual refreshes.
+        if inactive || monitoredID != media?.id {
+            monitoredID = inactive ? nil : media?.id
+            trackStart = inactive ? nil : .now
+        }
         if inactive {
             setReason(enabled && media?.application == .spotify ? .unsupportedSource : .noCurrentMedia)
         }
@@ -119,6 +127,7 @@ final class AudioQualityManager: ObservableObject {
         await provider.setChangeHandler { [weak self] in
             Task { @MainActor [weak self] in self?.windowChanged() }
         }
+        let scanStart = ContinuousClock.now
         let result = await provider.currentQuality(for: media)
         guard !Task.isCancelled, !stopped, !sleeping, settings.audioQualityRecognitionEnabled,
               mediaManager?.mediaInfo?.id == media.id else { return }
@@ -128,18 +137,28 @@ final class AudioQualityManager: ObservableObject {
             if quality != value { quality = value }
             setReason(.noCurrentMedia)
             retries = 0
-            schedule(after: .seconds(30))
         case .unavailable(let reason):
             if reason != .providerUnavailable && reason != .noCurrentMedia { clearQuality() }
             setReason(reason)
             if reason == .accessibilityPermissionRequired {
                 schedule(after: .seconds(5))
-            } else if retries < Self.retryDelays.count {
-                schedule(after: Self.retryDelays[retries])
-                retries += 1
-            } else {
-                schedule(after: .seconds(30))
+                return
             }
+        }
+
+        if let start = trackStart {
+            if let deadline = Self.retryDelays.map({ start + $0 }).first(where: { $0 > scanStart }) {
+                schedule(after: max(.zero, ContinuousClock.now.duration(to: deadline)))
+                return
+            }
+            trackStart = nil
+            if case .unavailable = result { retries = Self.retryDelays.count }
+        }
+        if case .unavailable = result, retries < Self.retryDelays.count {
+            schedule(after: Self.retryDelays[retries])
+            retries += 1
+        } else {
+            schedule(after: .seconds(30))
         }
     }
 

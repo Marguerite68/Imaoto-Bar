@@ -88,10 +88,12 @@ struct QualityDetailsRow: View {
             HStack(spacing: 6) {
                 QualityBadgeView(tier: quality.tier, language: language)
                     .fixedSize()
-                Text(quality.displaySummary(language: language))
-                    .font(.caption)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                if let summary = quality.displaySummary {
+                    Text(summary)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
             }
             .foregroundStyle(.secondary)
         case .unavailable(let reason):
@@ -126,9 +128,7 @@ struct QualityDetailsRow: View {
 }
 
 extension VerifiedAudioQuality {
-    var displaySummary: String { displaySummary(language: .current) }
-
-    func displaySummary(language: AppLanguage) -> String {
+    var displaySummary: String? {
         var components: [String] = []
         if let bitDepth = bitDepth {
             components.append("\(bitDepth)-bit")
@@ -142,7 +142,7 @@ extension VerifiedAudioQuality {
         if let bitRate = bitRate {
             components.append("\(bitRate) kbps")
         }
-        return components.isEmpty ? tier.displayName(language: language) : components.joined(separator: " · ")
+        return components.isEmpty ? nil : components.joined(separator: " · ")
     }
 
     private static let sampleRateFormatter: NumberFormatter = {
