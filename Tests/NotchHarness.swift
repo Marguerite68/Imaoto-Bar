@@ -116,6 +116,63 @@ struct NotchHarness {
         print("PASS: capture failure, retry, output change, silence, sleep, new PID, stale frames and stop")
     }
 
+    static func testCoverTurn() {
+        func track(_ id: String, _ album: String?, artwork: Bool = true) -> MediaInfo {
+            MediaInfo(id: id, title: id, artist: id, album: album,
+                      artworkURL: artwork ? URL(fileURLWithPath: "/" + id) : nil,
+                      application: .appleMusic, playbackState: .playing)
+        }
+        let a = NSImage(size: NSSize(width: 32, height: 32))
+        let b = NSImage(size: NSSize(width: 32, height: 32))
+        var turn = CoverTurn()
+        turn.begin(track("1", "A"), at: 0, reduceMotion: false)
+        precondition(turn.started == nil)
+        turn.resolve(a, generation: turn.generation, at: 0)
+        turn.begin(track("2", " A "), at: 1, reduceMotion: false)
+        precondition(turn.started == nil && turn.image === a)
+        turn.resolve(b, generation: turn.generation, at: 1.1)
+        precondition(turn.underlay === a && turn.image === b && turn.opacity(at: 1.2) < 1)
+        turn.begin(track("3", "B"), at: 2, reduceMotion: false)
+        precondition(turn.outgoing === b && turn.image == nil && turn.started == 2)
+        turn.resolve(a, generation: turn.generation, at: 2.1)
+        precondition(turn.fadeStarted == nil && turn.image === a)
+        turn.begin(track("4", "C"), at: 3, reduceMotion: false)
+        precondition(turn.progress(at: 3.3) > 0.5 && turn.image == nil)
+        turn.resolve(b, generation: turn.generation, at: 3.3)
+        precondition(turn.fadeStarted == 3.3 && turn.opacity(at: 3.5) == 1)
+        turn.begin(track("5", nil, artwork: false), at: 4, reduceMotion: false)
+        precondition(turn.started == 4 && turn.image == nil)
+        turn.begin(track("6", nil, artwork: false), at: 5, reduceMotion: false)
+        precondition(turn.started == nil)
+        turn.begin(track("6", nil), at: 6, reduceMotion: false)
+        turn.resolve(a, generation: turn.generation, at: 6.1)
+        precondition(turn.started == nil && turn.fadeStarted == 6.1)
+        turn.begin(track("7", nil), at: 7, reduceMotion: false)
+        let stale = turn.generation
+        turn.begin(track("8", "D"), at: 7.1, reduceMotion: false)
+        turn.resolve(b, generation: stale, at: 7.2)
+        precondition(turn.outgoing === a && turn.image == nil && turn.started == 7.1)
+        turn.begin(track("9", nil, artwork: false), at: 8, reduceMotion: false)
+        turn.begin(track("10", "E"), at: 9, reduceMotion: false)
+        precondition(turn.started == 9 && turn.outgoing == nil)
+        turn.begin(track("11", "F"), at: 10, reduceMotion: true)
+        precondition(turn.started == nil)
+        precondition([0, 0.25, 0.5, 0.75, 1].map(CoverTurn.angle) == [0, 45, -90, -45, 0])
+        var schedule = RefreshSchedule()
+        let now = ContinuousClock.now
+        schedule.success(MediaInfo(id: "a", title: "A", artist: nil, album: nil,
+                                   artworkURL: URL(fileURLWithPath: "/a"), application: .appleMusic,
+                                   playbackState: .playing), at: now)
+        let missing = MediaInfo(id: "b", title: "B", artist: nil, album: nil,
+                                application: .appleMusic, playbackState: .playing)
+        schedule.signal()
+        schedule.success(missing, at: now)
+        precondition(schedule.deadline == now + .seconds(1))
+        schedule.success(missing, at: now + .seconds(1))
+        precondition(schedule.deadline == now + .seconds(11))
+        print("PASS: album matching, early and late artwork, placeholders, rapid skips, reduced motion and one early Music retry")
+    }
+
     static func testTint() {
         let ctx = CGContext(data: nil, width: 24, height: 24, bitsPerComponent: 8, bytesPerRow: 96,
                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -206,6 +263,7 @@ struct NotchHarness {
             precondition(step == 0 ? abs(bounds.width - width) < 0.001 : bounds.width > width)
             width = bounds.width
         }
+        testCoverTurn()
         testTint()
         testSpectrum()
         testSpectrumSession()

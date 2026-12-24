@@ -12,19 +12,10 @@ struct AlbumArtworkView: View {
     @State private var decodedImage: NSImage?
     var size: CGFloat = 84
     var cornerRadius: CGFloat = 4
-    var onTint: ((ArtworkTint) -> Void)?
 
     var body: some View {
         Group {
-            if let artworkImage = decodedImage {
-                Image(nsImage: artworkImage)
-                    .resizable()
-                    .interpolation(.high)
-                    .antialiased(true)
-                    .scaledToFill()
-                    .blur(radius: 0.25, opaque: false)
-                    .scaleEffect(1.02)
-            } else if onTint == nil, let artworkURL = mediaInfo.artworkURL, !artworkURL.isFileURL {
+            if let artworkURL = mediaInfo.artworkURL, !artworkURL.isFileURL {
                 AsyncImage(url: artworkURL) { phase in
                     switch phase {
                     case .success(let image):
@@ -36,37 +27,45 @@ struct AlbumArtworkView: View {
                             .blur(radius: 0.25, opaque: false)
                             .scaleEffect(1.02)
                     default:
-                        artworkPlaceholder
+                        ArtworkFace(image: nil, size: size)
                     }
                 }
             } else {
-                artworkPlaceholder
+                ArtworkFace(image: decodedImage, size: size)
             }
         }
         .id(mediaInfo.id)
         .task(id: ArtworkKey(trackID: mediaInfo.id, url: mediaInfo.artworkURL)) {
             decodedImage = nil
-            guard let url = mediaInfo.artworkURL else {
-                onTint?(.neutral)
-                return
-            }
-            // Immersive mode needs the pixels for both display and color extraction.
-            // Fetch remote artwork once, with the lifetime of this track's view.
-            guard url.isFileURL || onTint != nil else { return }
-            let image = await artworkThumbnail(url: url, maxSize: 512)
-            guard !Task.isCancelled else { return }
-            guard let image else { onTint?(.neutral); return }
+            guard let url = mediaInfo.artworkURL, url.isFileURL,
+                  let image = await artworkThumbnail(url: url, maxSize: 512),
+                  !Task.isCancelled else { return }
             decodedImage = NSImage(cgImage: image, size: .zero)
-            if let onTint {
-                let tint = await ArtworkTintCache.shared.tint(for: image, trackID: mediaInfo.id, url: url)
-                if !Task.isCancelled { onTint(tint) }
-            }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .accessibilityLabel(
             String(format: L10n.text(.artworkAccessibility), mediaInfo.title)
         )
+    }
+}
+
+struct ArtworkFace: View {
+    let image: NSImage?
+    let size: CGFloat
+
+    var body: some View {
+        if let image {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .antialiased(true)
+                .scaledToFill()
+                .blur(radius: 0.25, opaque: false)
+                .scaleEffect(1.02)
+        } else {
+            artworkPlaceholder
+        }
     }
 
     private var artworkPlaceholder: some View {

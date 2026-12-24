@@ -67,14 +67,8 @@ struct NotchContentView: View {
                     .accessibilityHidden(!state.expanded)
 
                 // Keep the same artwork task and image alive through both directions.
-                ZStack {
-                    AlbumArtworkView(mediaInfo: media, size: 100, cornerRadius: 0,
-                                     onTint: { tint = $0 })
-                        .id(media.id)
-                        .transition(.opacity)
-                }
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: media.id)
-                .modifier(NotchArtworkMotion(compact: compact.offsetBy(dx: slide, dy: 0),
+                NotchArtworkView(media: media, tint: $tint)
+                    .modifier(NotchArtworkMotion(compact: compact.offsetBy(dx: slide, dy: 0),
                                              expanded: layout.expandedCover.offsetBy(dx: slide, dy: 0),
                                              progress: state.expanded ? 1 : 0, reduceMotion: reduceMotion))
             }

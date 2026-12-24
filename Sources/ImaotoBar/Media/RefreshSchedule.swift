@@ -25,7 +25,14 @@ struct RefreshSchedule {
         signalled = false
         issue = nil
         failures = 0
+        // Give Music one early retry before replacing a visible cover with the placeholder.
+        let retryArtwork = info?.application == .appleMusic && info?.id != media?.id
+            && media?.artworkURL != nil && info?.artworkURL == nil
         media = info
+        if retryArtwork {
+            deadline = now + .seconds(1)
+            return
+        }
         if let verifiedUntil, verifiedUntil > now {
             let interval: Duration = info?.playbackState == .playing ? .seconds(10) : .seconds(15)
             deadline = min(verifiedUntil, now + interval)
