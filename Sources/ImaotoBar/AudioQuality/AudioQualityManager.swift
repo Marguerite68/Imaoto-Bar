@@ -21,7 +21,10 @@ final class AudioQualityManager: ObservableObject {
     private var retries = 0
     private static let retryDelays: [Duration] = [.milliseconds(500), .milliseconds(1500), .seconds(3)]
     private var cancellables = Set<AnyCancellable>()
-    private var verifiedMediaID: String?
+    private var consecutiveMissingBadges = 0
+    // A nil reading value represents Music's inferred high-quality (no badge) state.
+    private var lastReading: (id: String, value: VerifiedAudioQuality?)?
+    private var mediaLostAt: ContinuousClock.Instant?
 
     init(
         mediaManager: NowPlayingManager,
@@ -41,7 +44,7 @@ final class AudioQualityManager: ObservableObject {
             }.store(in: &cancellables)
 
         mediaManager.$mediaInfo
-            .removeDuplicates { $0?.id == $1?.id && $0?.playbackState == $1?.playbackState }
+            .removeDuplicates { $0?.id == $1?.id && $0?.application == $1?.application && $0?.playbackState == $1?.playbackState }
             .dropFirst()
             .sink { [weak self] media in
                 guard let self, self.settings.audioQualityRecognitionEnabled else { return }
@@ -80,19 +83,35 @@ final class AudioQualityManager: ObservableObject {
         timer?.cancel()
         timer = nil
         retries = 0
-        if !enabled || media?.id != verifiedMediaID {
-            clearQuality()
+        // Hide the badge across a missing media snapshot. Only restore it for
+        // the same Music track after a brief interruption.
+        if enabled && media == nil {
+            if mediaLostAt == nil { mediaLostAt = .now }
+            if quality != nil { quality = nil }
+        } else {
+            let expired = mediaLostAt.map { $0.duration(to: .now) > .seconds(5) } ?? false
+            if !enabled || media?.application != .appleMusic || media?.id != lastReading?.id || expired {
+                clearQuality()
+            } else if mediaLostAt != nil {
+                quality = lastReading?.value
+            }
+            mediaLostAt = nil
         }
         let releaseWindow = !enabled || media?.application != .appleMusic
         let inactive = !enabled || sleeping || media?.application != .appleMusic || media?.playbackState != .playing
         // Music may publish the new track before its playback badge changes.
         // Keep the original deadlines across window events and manual refreshes.
         if inactive || monitoredID != media?.id {
+            consecutiveMissingBadges = 0
             monitoredID = inactive ? nil : media?.id
             trackStart = inactive ? nil : .now
         }
-        if inactive {
+        if enabled, media?.application == .appleMusic, media?.playbackState == .paused {
+            if quality == nil { setReason(lastReading == nil ? .paused : .noPlaybackEvidence) }
+        } else if inactive {
             setReason(enabled && media?.application == .spotify ? .unsupportedSource : .noCurrentMedia)
+        } else if unavailableReason == .paused {
+            setReason(.providerUnavailable)
         }
         // A cancelled AX request may still be returning. Serialize cleanup and the next read.
         let prior = work
@@ -133,13 +152,25 @@ final class AudioQualityManager: ObservableObject {
               mediaManager?.mediaInfo?.id == media.id else { return }
         switch result {
         case .verified(let value):
-            verifiedMediaID = media.id
+            consecutiveMissingBadges = 0
+            lastReading = (media.id, value)
             if quality != value { quality = value }
             setReason(.noCurrentMedia)
             retries = 0
         case .unavailable(let reason):
-            if reason != .providerUnavailable && reason != .noCurrentMedia { clearQuality() }
-            setReason(reason)
+            // Only repeated readable scans can downgrade a verified badge.
+            consecutiveMissingBadges = reason == .noPlaybackEvidence ? consecutiveMissingBadges + 1 : 0
+            if reason == .accessibilityPermissionRequired || reason == .unsupportedSource {
+                clearQuality()
+            } else if reason == .noPlaybackEvidence && (quality == nil || consecutiveMissingBadges >= 3) {
+                lastReading = (media.id, nil)
+                if quality != nil { quality = nil }
+            }
+            if lastReading != nil && quality == nil {
+                setReason(.noPlaybackEvidence)
+            } else {
+                setReason(reason)
+            }
             if reason == .accessibilityPermissionRequired {
                 schedule(after: .seconds(5))
                 return
@@ -184,7 +215,7 @@ final class AudioQualityManager: ObservableObject {
     }
 
     private func clearQuality() {
-        verifiedMediaID = nil
+        lastReading = nil
         if quality != nil { quality = nil }
     }
 

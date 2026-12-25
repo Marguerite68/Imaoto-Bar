@@ -51,6 +51,7 @@ struct VerifiedAudioQuality: Equatable, Sendable {
 
 enum AudioQualityUnavailableReason: Equatable, Sendable {
     case accessibilityPermissionRequired
+    case paused
     case noCurrentMedia
     case unsupportedSource
     case noPlaybackEvidence
@@ -62,6 +63,8 @@ enum AudioQualityUnavailableReason: Equatable, Sendable {
         switch self {
         case .accessibilityPermissionRequired:
             L10n.text(.accessibilityPermissionExplanation, language: language)
+        case .paused:
+            L10n.text(.pausedQualityExplanation, language: language)
         case .noCurrentMedia:
             L10n.text(.noCurrentMediaExplanation, language: language)
         case .unsupportedSource:

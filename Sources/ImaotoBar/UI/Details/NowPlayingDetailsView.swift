@@ -96,6 +96,12 @@ struct QualityDetailsRow: View {
                 }
             }
             .foregroundStyle(.secondary)
+        case .unavailable(.paused):
+            Text(AudioQualityUnavailableReason.paused.explanation(language: language))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
         case .unavailable(let reason):
             HStack(spacing: 6) {
                 Text(reason == .noPlaybackEvidence ? L10n.text(.highQuality, language: language) : L10n.text(.noQualityInfo, language: language))

@@ -104,6 +104,7 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
         }
 
         let deadline = ContinuousClock.now + .seconds(2)
+        var readControls = false
         for window in playbackWindows.prefix(2) {
             guard !Task.isCancelled, ContinuousClock.now < deadline else { break }
             guard let windowFrame = frame(of: window) else { continue }
@@ -120,6 +121,7 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
                 maximumElements: 500,
                 deadline: deadline
             )
+            if !evidence.isEmpty { readControls = true }
             if let quality = parseQuality(
                 from: evidence,
                 providerIdentifier: providerIdentifier
@@ -128,6 +130,7 @@ actor AppleMusicAccessibilityQualityProvider: AudioQualityProvider {
             }
         }
 
+        guard readControls, ContinuousClock.now < deadline else { return .unavailable(.providerUnavailable) }
         return .unavailable(.noPlaybackEvidence)
     }
 

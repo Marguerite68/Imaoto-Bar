@@ -395,7 +395,12 @@ struct MenuBarSizingHarness {
             exit(1)
         }
 
-        let pauseProvider = PlaybackStateAudioQualityProvider(quality: losslessQuality)
+        let pauseProvider = SequenceAudioQualityProvider(results: [
+            .verified(losslessQuality), .unavailable(.noPlaybackEvidence),
+            .unavailable(.providerUnavailable), .verified(atmosQuality),
+            .unavailable(.noPlaybackEvidence), .unavailable(.noPlaybackEvidence),
+            .unavailable(.noPlaybackEvidence), .unavailable(.noPlaybackEvidence)
+        ])
         let pauseSettings = AppSettings(
             transientDisplayMode: .title,
             audioQualityRecognitionEnabled: true
@@ -408,7 +413,12 @@ struct MenuBarSizingHarness {
             provider: pauseProvider,
             isAccessibilityTrusted: { true }
         )
+        let paused = mediaInfo.replacingPlaybackState(with: .paused)
+        pauseMediaProvider.publish(paused)
+        await pauseQualityManager.refresh()
+        precondition(pauseQualityManager.quality == nil && pauseQualityManager.unavailableReason == .paused)
         pauseMediaProvider.publish(mediaInfo)
+        await pauseQualityManager.refresh()
         await pauseQualityManager.refresh()
         pauseMediaProvider.publish(mediaInfo.replacingPlaybackState(with: .paused))
         await pauseQualityManager.refresh()
@@ -416,6 +426,28 @@ struct MenuBarSizingHarness {
             fputs("FAIL: pausing discarded verified quality for the current track\n", stderr)
             exit(1)
         }
+
+        pauseMediaProvider.publish(nil)
+        precondition(pauseQualityManager.quality == nil)
+        pauseMediaProvider.publish(paused)
+        precondition(pauseQualityManager.quality == losslessQuality)
+        try? await Task.sleep(for: .milliseconds(650))
+        pauseMediaProvider.publish(mediaInfo)
+        precondition(pauseQualityManager.quality == losslessQuality)
+        try? await Task.sleep(for: .milliseconds(800))
+        precondition(pauseQualityManager.quality == atmosQuality)
+        pauseMediaProvider.publish(paused)
+        pauseMediaProvider.publish(mediaInfo)
+        try? await Task.sleep(for: .milliseconds(800))
+        precondition(pauseQualityManager.quality == atmosQuality)
+        try? await Task.sleep(for: .milliseconds(1000))
+        precondition(pauseQualityManager.quality == nil && pauseQualityManager.unavailableReason == .noPlaybackEvidence)
+        pauseMediaProvider.publish(nextTrack.replacingPlaybackState(with: .paused))
+        precondition(pauseQualityManager.quality == nil && pauseQualityManager.unavailableReason == .paused)
+        pauseMediaProvider.publish(nextTrack)
+        await pauseQualityManager.refresh()
+        pauseMediaProvider.publish(nextTrack.replacingPlaybackState(with: .paused))
+        precondition(pauseQualityManager.unavailableReason == .noPlaybackEvidence)
 
         await backgroundQualityManager.stopMonitoring()
         await pauseQualityManager.stopMonitoring()
@@ -567,21 +599,6 @@ private actor SequenceAudioQualityProvider: AudioQualityProvider {
     func currentQuality(for mediaInfo: MediaInfo) async -> AudioQualityProviderResult {
         guard !results.isEmpty else { return .unavailable(.providerUnavailable) }
         return results.removeFirst()
-    }
-}
-
-private actor PlaybackStateAudioQualityProvider: AudioQualityProvider {
-    let identifier = "playback-state-harness"
-    let quality: VerifiedAudioQuality
-
-    init(quality: VerifiedAudioQuality) {
-        self.quality = quality
-    }
-
-    func currentQuality(for mediaInfo: MediaInfo) async -> AudioQualityProviderResult {
-        mediaInfo.playbackState == .playing
-            ? .verified(quality)
-            : .unavailable(.noCurrentMedia)
     }
 }
 
