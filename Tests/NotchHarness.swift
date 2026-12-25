@@ -81,8 +81,19 @@ struct NotchHarness {
         publish?(signal)
         precondition(session.issue == nil)
         precondition(!bars.isHidden && symbol.isHidden)
+        // A mostly white app icon can legitimately fall back to labelColor.
+        // Use a solid cover to exercise asynchronous tint recovery deterministically.
+        let coverURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        defer { try? FileManager.default.removeItem(at: coverURL) }
+        let cover = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256,
+                              space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        cover.setFillColor(red: 0.1, green: 0.3, blue: 0.9, alpha: 1)
+        cover.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        let png = NSBitmapImageRep(cgImage: cover.makeImage()!).representation(using: .png, properties: [:])!
+        try! png.write(to: coverURL)
         let artwork = MediaInfo(id: "cover", title: "Cover", artist: nil, album: nil,
-                                artworkURL: URL(fileURLWithPath: "Resources/Assets/AppIconArtwork.png"),
+                                artworkURL: coverURL,
                                 application: .appleMusic, playbackState: .playing)
         let covered = StatusBarPresentation(mediaInfo: artwork, displayMode: .title)
         icon.update(covered, spectrum: session)
@@ -174,6 +185,29 @@ struct NotchHarness {
     }
 
     static func testTint() {
+        func stripedCover(blueWidth: Int, yellowWidth: Int = 0) -> ArtworkTint {
+            let canvas = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256,
+                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            for (row, gray) in [CGFloat(0), 0.5, 0.8, 1].enumerated() {
+                canvas.setFillColor(gray: gray, alpha: 1)
+                canvas.fill(CGRect(x: 0, y: row * 16, width: 64, height: 16))
+            }
+            canvas.setFillColor(red: 0.3, green: 0.4, blue: 0.6, alpha: 1)
+            canvas.fill(CGRect(x: 0, y: 0, width: blueWidth, height: 64))
+            canvas.setFillColor(red: 1, green: 1, blue: 0, alpha: 1)
+            canvas.fill(CGRect(x: blueWidth, y: 0, width: yellowWidth, height: 64))
+            return ArtworkTint.sample(canvas.makeImage()!)
+        }
+        precondition(stripedCover(blueWidth: 0, yellowWidth: 3) == .neutral, "Small yellow accent on grayscale")
+        let partial = stripedCover(blueWidth: 16)
+        let full = stripedCover(blueWidth: 64)
+        precondition(partial.blue > partial.red && partial.blue - partial.red < full.blue - full.red)
+        let mixed = stripedCover(blueWidth: 40, yellowWidth: 24)
+        precondition(mixed.blue > mixed.red, "Larger muted region should beat vivid accent")
+        let yellow = stripedCover(blueWidth: 0, yellowWidth: 64)
+        precondition(yellow.red > yellow.blue && yellow.green > yellow.blue)
+
         let ctx = CGContext(data: nil, width: 24, height: 24, bitsPerComponent: 8, bytesPerRow: 96,
                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         ctx.setFillColor(gray: 1, alpha: 1)

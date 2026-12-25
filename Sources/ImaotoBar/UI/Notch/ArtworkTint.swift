@@ -11,10 +11,9 @@ struct ArtworkTint: Equatable, Sendable {
         NSColor(srgbRed: red, green: green, blue: blue, alpha: 1).cgColor
     }
 
-    // Sample the decoded cover once. Voting by hue avoids averaging complementary
-    // colors into grey or letting a white border dominate a small colored subject.
+    // Hue votes select the dominant color. Grayscale area controls how much of it to show.
     static func sample(_ image: CGImage) -> ArtworkTint {
-        let side = 24
+        let side = 64
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         let rendered = pixels.withUnsafeMutableBytes { buffer -> Bool in
             guard let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -29,24 +28,32 @@ struct ArtworkTint: Equatable, Sendable {
         guard rendered else { return .neutral }
 
         var bins = [SIMD4<Double>](repeating: .zero, count: 12)
+        var visible = 0
+        var colored = 0
         for i in stride(from: 0, to: pixels.count, by: 4) {
             let alpha = Double(pixels[i + 3])
             guard alpha > 180 else { continue }
+            visible += 1
             let r = Double(pixels[i]) / alpha
             let g = Double(pixels[i + 1]) / alpha
             let b = Double(pixels[i + 2]) / alpha
             let chroma = max(r, g, b) - min(r, g, b)
             let luma = 0.213 * r + 0.715 * g + 0.072 * b
             guard chroma > 0.08, luma > 0.05, luma < 0.95 else { continue }
+            colored += 1
             let hue = atan2(1.732 * (g - b), 2 * r - g - b)
             let index = (Int((hue * 6 / .pi).rounded()) + 12) % 12
-            bins[index] += SIMD4(r, g, b, 1) * chroma
+            bins[index] += SIMD4(r, g, b, 1)
         }
-        guard let best = bins.max(by: { $0.w < $1.w }), best.w > 2 else { return .neutral }
+        guard visible > 0 else { return .neutral }
+        let coverage = Double(colored) / Double(visible)
+        // Ignore small accents and gradually restore the full tint at 50% color coverage.
+        guard coverage > 0.10, let best = bins.max(by: { $0.w < $1.w }) else { return .neutral }
+        let tintAmount = min(1, (coverage - 0.10) / 0.40)
         let rgb = best / best.w
         let luma = 0.213 * rgb.x + 0.715 * rgb.y + 0.072 * rgb.z
         let spread = max(rgb.x, rgb.y, rgb.z) - min(rgb.x, rgb.y, rgb.z)
-        let strength = min(0.7, 0.23 / max(spread, 0.001))
+        let strength = min(0.7, 0.23 / max(spread, 0.001)) * tintAmount
         func channel(_ raw: Double) -> CGFloat {
             CGFloat(min(0.73, max(0.34, 0.56 + (raw - luma) * strength)))
         }
