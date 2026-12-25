@@ -13,18 +13,24 @@
 - 封面展开采用失焦过渡，频谱随封面取色，切歌时平滑变色。
 - 支持播放器优先级、开机自启，以及简体中文、繁体中文、英语和日语。
 
+## 界面预览
+
 <p align="center">
-  <img src="./Resources/Preview/main.png" width="560" alt="ImaotoBar界面预览"/>
+  <img src="./Resources/Preview/classic.png" width="196" alt="菜单栏中的实时频谱、歌名与无损音质标识"/>
   <br/>
   <sub>经典模式</sub>
-  <br/><br/>
-  <img src="./Resources/Preview/notch1.png" width="560" alt="沉浸模式下的专辑封面与实时频谱"/>
+</p>
+
+<p align="center">
+  <img src="./Resources/Preview/immersive-compact.png" width="263" alt="刘海两侧的专辑封面与实时频谱"/>
   <br/>
-  <sub>沉浸模式</sub>
-  <br/><br/>
-  <img src="./Resources/Preview/notch2.png" width="560" alt="沉浸模式展开后的曲目与音质详情"/>
+  <sub>沉浸模式 · 收起</sub>
+</p>
+
+<p align="center">
+  <img src="./Resources/Preview/immersive-expanded.png" width="433" alt="展开后的专辑封面、曲目、歌手与音质详情"/>
   <br/>
-  <sub>展开详情</sub>
+  <sub>沉浸模式 · 展开</sub>
 </p>
 
 ## 安装
