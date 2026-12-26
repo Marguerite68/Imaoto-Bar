@@ -71,8 +71,10 @@ struct CoverTurn {
 }
 
 struct NotchArtworkView: View {
+    static let side: CGFloat = 100
     let media: MediaInfo
     @Binding var tint: ArtworkTint
+    let cornerRadius: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var turn = CoverTurn()
 
@@ -85,7 +87,7 @@ struct NotchArtworkView: View {
 
     @ViewBuilder private func face(_ image: NSImage?) -> some View {
         if let image {
-            ArtworkFace(image: image, size: 100)
+            ArtworkFace(image: image, size: Self.side)
         } else {
             Color(white: 0.33)
         }
@@ -103,12 +105,12 @@ struct NotchArtworkView: View {
                     face(turn.image).opacity(turn.opacity(at: time))
                 }
             }
-            .frame(width: 100, height: 100)
-            .clipped()
+            .frame(width: Self.side, height: Self.side)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .compositingGroup()
             .rotation3DEffect(.degrees(CoverTurn.angle(progress)), axis: (0, 1, 0), perspective: 0.45)
             .blur(radius: 7 * sin(.pi * progress))
         }
-        .compositingGroup()
         .opacity(media.playbackState == .paused ? 0.58 : 1)
         .animation(.easeInOut(duration: 0.22), value: media.playbackState)
         .accessibilityLabel(String(format: L10n.text(.artworkAccessibility), media.title))
@@ -121,10 +123,12 @@ struct NotchArtworkView: View {
             guard !Task.isCancelled else { return }
             turn.begin(media, at: now, reduceMotion: reduceMotion)
             let request = turn.generation
-            if turn.image == nil { tint = .neutral }
             guard let url = media.artworkURL, let image = await artworkThumbnail(url: url, maxSize: 512) else {
                 guard !Task.isCancelled, request == turn.generation else { return }
                 turn.resolve(nil, generation: request, at: now)
+                // Music can publish a track before its artwork URL arrives.
+                try? await Task.sleep(for: ArtworkTint.missingArtworkDelay)
+                guard !Task.isCancelled, request == turn.generation else { return }
                 tint = .neutral
                 return
             }

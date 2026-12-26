@@ -35,7 +35,7 @@ private struct SpectrumStrip: NSViewRepresentable {
         let coordinator = context.coordinator
         if coordinator.tint != tint {
             coordinator.tint = tint
-            host.barColor = NSColor(cgColor: tint.color) ?? .gray
+            host.setTexture(tint.notch, fallback: NSColor(white: 0.56, alpha: 1))
         }
         guard coordinator.meter !== meter else { return }
         coordinator.meter = meter

@@ -99,10 +99,10 @@ struct NotchHarness {
         icon.update(covered, spectrum: session)
         icon.update(playing, spectrum: session)
         settle()
-        precondition(bars.barColor == .labelColor)
+        precondition(bars.texture == nil)
         icon.update(covered, spectrum: session)
         settle(0.4)
-        precondition(bars.barColor != .labelColor || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
+        precondition(bars.texture != nil || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
         icon.update(paused, spectrum: session)
         precondition(paused.spectrumSource == nil && bars.isHidden && !symbol.isHidden)
         precondition(playing.statusItemLength == paused.statusItemLength)
@@ -185,54 +185,94 @@ struct NotchHarness {
     }
 
     static func testTint() {
-        func stripedCover(blueWidth: Int, yellowWidth: Int = 0) -> ArtworkTint {
-            let canvas = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256,
-                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            for (row, gray) in [CGFloat(0), 0.5, 0.8, 1].enumerated() {
-                canvas.setFillColor(gray: gray, alpha: 1)
-                canvas.fill(CGRect(x: 0, y: row * 16, width: 64, height: 16))
+        let canvas = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256,
+                               space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        precondition(ArtworkTint.sample(canvas.makeImage()!) == .neutral)
+        func fill(_ x: Int, _ y: Int, _ r: CGFloat, _ g: CGFloat, _ b: CGFloat) {
+            canvas.setFillColor(red: r, green: g, blue: b, alpha: 1)
+            canvas.fill(CGRect(x: x, y: y, width: 32, height: 32))
+        }
+        fill(0, 32, 0.1, 0, 0)
+        fill(32, 32, 0, 0, 1)
+        fill(0, 0, 0, 0, 0)
+        fill(32, 0, 1, 1, 1)
+        let cover = canvas.makeImage()!
+        let tint = ArtworkTint.sample(cover)
+        precondition(tint.classicTexture(dark: true, highContrast: true) == nil)
+        precondition(ArtworkTint.neutral.classicTexture(dark: false, highContrast: false) == nil)
+        for (image, background) in [(tint.notch!, 0.0), (tint.darkMenu!, 0.12), (tint.lightMenu!, 0.65)] {
+            let data = image.dataProvider!.data!
+            withExtendedLifetime(data) {
+                let bytes = CFDataGetBytePtr(data)!
+                func pixel(_ x: Int, _ y: Int) -> SIMD3<Double> {
+                    let offset = y * image.bytesPerRow + x * 4
+                    return SIMD3(Double(bytes[offset]), Double(bytes[offset+1]), Double(bytes[offset+2])) / 255
+                }
+                let last = image.width - 1
+                let red = pixel(0, 0), blue = pixel(last, 0)
+                precondition(red.x > red.z && blue.z > blue.x)
+                let gray = pixel(0, last)
+                precondition(gray.x == gray.z && gray.x < pixel(last, last).x)
+                let middle = pixel(last / 2, 0)
+                precondition(middle.z > red.z && middle.z < blue.z)
+                func linear(_ c: Double) -> Double {
+                    c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+                }
+                for y in 0...last {
+                    for x in 0...last {
+                        let c = pixel(x, y)
+                        let l = 0.2126 * linear(c.x) + 0.7152 * linear(c.y) + 0.0722 * linear(c.z)
+                        precondition((max(l, background) + 0.05) / (min(l, background) + 0.05) >= 3)
+                    }
+                }
             }
-            canvas.setFillColor(red: 0.3, green: 0.4, blue: 0.6, alpha: 1)
-            canvas.fill(CGRect(x: 0, y: 0, width: blueWidth, height: 64))
-            canvas.setFillColor(red: 1, green: 1, blue: 0, alpha: 1)
-            canvas.fill(CGRect(x: blueWidth, y: 0, width: yellowWidth, height: 64))
-            return ArtworkTint.sample(canvas.makeImage()!)
         }
-        precondition(stripedCover(blueWidth: 0, yellowWidth: 3) == .neutral, "Small yellow accent on grayscale")
-        let partial = stripedCover(blueWidth: 16)
-        let full = stripedCover(blueWidth: 64)
-        precondition(partial.blue > partial.red && partial.blue - partial.red < full.blue - full.red)
-        let mixed = stripedCover(blueWidth: 40, yellowWidth: 24)
-        precondition(mixed.blue > mixed.red, "Larger muted region should beat vivid accent")
-        let yellow = stripedCover(blueWidth: 0, yellowWidth: 64)
-        precondition(yellow.red > yellow.blue && yellow.green > yellow.blue)
+        // A brick-red cover should retain its depth on the black notch.
+        canvas.setFillColor(red: 165.0 / 255, green: 65.0 / 255, blue: 58.0 / 255, alpha: 1)
+        canvas.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        let brick = ArtworkTint.sample(canvas.makeImage()!).notch!
+        let bytes = brick.dataProvider!.data! as Data
+        let sample = bytes.prefix(3).map { Int($0) }
+        precondition(zip(sample, [195, 93, 87]).allSatisfy { abs($0 - $1) <= 5 })
+        print("PASS: notch brick red RGB", sample)
 
-        let ctx = CGContext(data: nil, width: 24, height: 24, bitsPerComponent: 8, bytesPerRow: 96,
-                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        ctx.setFillColor(gray: 1, alpha: 1)
-        ctx.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
-        precondition(ArtworkTint.sample(ctx.makeImage()!) == .neutral)
-        ctx.setFillColor(red: 0.1, green: 0.3, blue: 0.9, alpha: 1)
-        ctx.fill(CGRect(x: 4, y: 4, width: 16, height: 16))
-        let blue = ArtworkTint.sample(ctx.makeImage()!)
-        precondition(blue.blue > blue.green && blue.green > blue.red && blue.blue <= 0.73)
-        ctx.setFillColor(red: 1, green: 0.2, blue: 0.2, alpha: 1)
-        ctx.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
-        let red = ArtworkTint.sample(ctx.makeImage()!)
-        precondition(red.red > red.blue && red.red <= 0.73 && red.blue >= 0.34)
-        for dark in [true, false] {
-            precondition(ArtworkTint.neutral.classicColor(dark: dark, highContrast: false) == nil)
-            precondition(blue.classicColor(dark: dark, highContrast: true) == nil)
-            let color = blue.classicColor(dark: dark, highContrast: false)!
-            precondition(color.blueComponent > color.redComponent)
-            precondition(dark ? color.greenComponent > blue.green : color.greenComponent < blue.green)
-            let lowContrast = dark ? ArtworkTint(red: 0.1, green: 0, blue: 0)
-                                   : ArtworkTint(red: 1, green: 0.9, blue: 1)
-            precondition(lowContrast.classicColor(dark: dark, highContrast: false) == nil)
+        let host = CapsuleSpectrumHostView(capsuleCount: 5)
+        host.frame = CGRect(x: 0, y: 0, width: 32, height: 18)
+        host.layoutSubtreeIfNeeded()
+        host.setTexture(tint.notch, fallback: .gray)
+        let bars = host.layer!.sublayers!.first!.sublayers!
+        precondition(bars.count == 5)
+        for (i, bar) in bars.enumerated() {
+            precondition(bar.contents as AnyObject? === tint.notch && bar.masksToBounds)
+            precondition(bar.contentsRect.midY == 0.5 && bar.contentsRect.height < 0.3)
+            if i > 0 { precondition(bars[i-1].contentsRect.maxX < bar.contentsRect.minX) }
         }
-        print("PASS: classic light/dark tint, hue preservation, contrast and grayscale fallback")
-        print("PASS: neutral fallback, white border exclusion and muted cover colors")
+        host.setTexture(nil, fallback: .labelColor)
+        precondition(bars.allSatisfy { $0.contents == nil && $0.backgroundColor != nil })
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        host.setTexture(tint.notch, fallback: .gray)
+        host.setTexture(tint.darkMenu, fallback: .gray)
+        let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ||
+                      NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        if !reduced {
+            for bar in bars {
+                let layers = bar.sublayers!
+                precondition(layers.count == 2 && layers.last?.animation(forKey: "artworkFade")?.duration == 0.45)
+                precondition(layers.last?.contentsRect == bar.contentsRect)
+            }
+        }
+        CATransaction.flush()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.65))
+        precondition(bars.allSatisfy { $0.sublayers?.isEmpty != false && $0.contents as AnyObject? === tint.darkMenu })
+        host.setTexture(nil, fallback: .gray)
+        CATransaction.flush()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.65))
+        precondition(bars.allSatisfy { $0.contents == nil && $0.backgroundColor != nil && !$0.masksToBounds })
+        window.contentView = nil
+        print("PASS: rapid artwork fades settle on latest texture and release overlays on fallback")
+        print("PASS: shared 2D artwork, dark hues, grayscale, contrast, centered crops and fallback")
     }
 
     static func main() {
@@ -279,6 +319,35 @@ struct NotchHarness {
             precondition(abs(bounds.midX - sample.panel.width / 2) < 0.001)
             precondition(abs(bounds.minY) < 0.001 && bounds.maxY <= sample.panel.height)
         }
+        for expansion in [0, NotchLayout.hoverExpansion, 0.5, 1, 1.05] {
+            let outline = sample.outline(expansion: expansion)
+            var curves = 0
+            var current = CGPoint.zero
+            var tangent = CGVector.zero
+            outline.applyWithBlock { element in
+                let points = element.pointee.points
+                switch element.pointee.type {
+                case .moveToPoint, .addLineToPoint:
+                    current = points[0]
+                case .addCurveToPoint:
+                    if curves.isMultiple(of: 2) {
+                        precondition((current.x == points[0].x && current.x == points[1].x) ||
+                                     (current.y == points[0].y && current.y == points[1].y))
+                        tangent = CGVector(dx: points[2].x - points[1].x, dy: points[2].y - points[1].y)
+                    } else {
+                        precondition(abs(points[0].x - current.x - tangent.dx) < 0.001)
+                        precondition(abs(points[0].y - current.y - tangent.dy) < 0.001)
+                        precondition((points[2].x == points[0].x && points[2].x == points[1].x) ||
+                                     (points[2].y == points[0].y && points[2].y == points[1].y))
+                    }
+                    current = points[2]
+                    curves += 1
+                default: break
+                }
+            }
+            precondition(curves == 8)
+        }
+        print("PASS: continuous shoulder and bottom corner joins through hover, expansion and overshoot")
         let expanded = sample.outline(expansion: 1).boundingBoxOfPath
         precondition(sample.expandedCover.minY > sample.camera.height)
         precondition(expanded.contains(sample.metadata) && expanded.contains(sample.expandedCover))

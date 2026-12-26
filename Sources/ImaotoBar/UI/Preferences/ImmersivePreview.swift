@@ -35,7 +35,7 @@ struct ImmersivePreview: View {
         }
         .frame(height: presentation.expanded ? layout.panel.height : layout.compactHeight + 16)
         .clipped()
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.82), value: presentation.expanded)
     }
 

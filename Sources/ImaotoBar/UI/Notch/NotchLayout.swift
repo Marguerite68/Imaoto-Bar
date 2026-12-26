@@ -75,10 +75,24 @@ struct NotchLayout: Equatable {
         let radius = min(10 + 16 * t, h / 2)
         let path = CGMutablePath()
         path.move(to: CGPoint(x: x - shoulder, y: 0))
-        path.addArc(tangent1End: CGPoint(x: x, y: 0), tangent2End: CGPoint(x: x, y: h), radius: shoulder)
-        path.addArc(tangent1End: CGPoint(x: x, y: h), tangent2End: CGPoint(x: end, y: h), radius: radius)
-        path.addArc(tangent1End: CGPoint(x: end, y: h), tangent2End: CGPoint(x: end, y: 0), radius: radius)
-        path.addArc(tangent1End: CGPoint(x: end, y: 0), tangent2End: CGPoint(x: end + shoulder, y: 0), radius: shoulder)
+        // Each turn uses two mirrored cubics. Collinear controls give zero
+        // curvature at the straight edges and matching tangents at the midpoint.
+        func corner(_ vertex: CGPoint, to end: CGPoint) {
+            let start = path.currentPoint
+            func point(_ incoming: CGFloat, _ outgoing: CGFloat) -> CGPoint {
+                CGPoint(x: vertex.x + incoming * (start.x - vertex.x) + outgoing * (end.x - vertex.x),
+                        y: vertex.y + incoming * (start.y - vertex.y) + outgoing * (end.y - vertex.y))
+            }
+            path.addCurve(to: point(0.22, 0.22), control1: point(0.66, 0), control2: point(0.44, 0))
+            path.addCurve(to: end, control1: point(0, 0.44), control2: point(0, 0.66))
+        }
+        corner(CGPoint(x: x, y: 0), to: CGPoint(x: x, y: shoulder))
+        path.addLine(to: CGPoint(x: x, y: h - radius))
+        corner(CGPoint(x: x, y: h), to: CGPoint(x: x + radius, y: h))
+        path.addLine(to: CGPoint(x: end - radius, y: h))
+        corner(CGPoint(x: end, y: h), to: CGPoint(x: end, y: h - radius))
+        path.addLine(to: CGPoint(x: end, y: shoulder))
+        corner(CGPoint(x: end, y: 0), to: CGPoint(x: end + shoulder, y: 0))
         path.closeSubpath()
         return path
     }

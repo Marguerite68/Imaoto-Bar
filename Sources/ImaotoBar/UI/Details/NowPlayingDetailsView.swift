@@ -179,7 +179,7 @@ struct QualityBadgeView: View {
                     .padding(.horizontal, 4)
                     .padding(.vertical, 2)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
                             .stroke(.secondary, lineWidth: 1)
                     }
             }

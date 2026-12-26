@@ -1,6 +1,8 @@
 import SwiftUI
 
-struct NotchArtworkMotion: AnimatableModifier {
+struct NotchArtworkMotion: View, Animatable {
+    let media: MediaInfo
+    @Binding var tint: ArtworkTint
     let compact: CGRect
     let expanded: CGRect
     var progress: CGFloat
@@ -11,14 +13,15 @@ struct NotchArtworkMotion: AnimatableModifier {
         set { progress = newValue }
     }
 
-    func body(content: Content) -> some View {
+    var body: some View {
         let frame = Self.frame(compact: compact, expanded: expanded, progress: progress)
         let haze = reduceMotion ? 0 : Self.haze(progress)
         let corner = 4 + 6 * min(1, max(0, progress))
-        content
-            .scaleEffect(frame.width / 100)
+        // Convert the displayed radius back to the unscaled face before projection.
+        let scale = frame.width / NotchArtworkView.side
+        NotchArtworkView(media: media, tint: $tint, cornerRadius: corner / scale)
+            .scaleEffect(scale)
             .frame(width: frame.width, height: frame.height)
-            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             .blur(radius: 10 * haze)
             .opacity(1 - 0.25 * Double(haze))
             .position(x: frame.midX, y: frame.midY)

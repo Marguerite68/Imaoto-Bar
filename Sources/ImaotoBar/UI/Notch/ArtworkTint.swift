@@ -1,63 +1,95 @@
 import AppKit
+import Accelerate
 
 struct ArtworkTint: Equatable, Sendable {
-    let red: CGFloat
-    let green: CGFloat
-    let blue: CGFloat
+    let notch: CGImage?
+    let darkMenu: CGImage?
+    let lightMenu: CGImage?
 
-    static let neutral = ArtworkTint(red: 0.56, green: 0.56, blue: 0.56)
+    static let missingArtworkDelay = Duration.milliseconds(250)
+    static let neutral = ArtworkTint(notch: nil, darkMenu: nil, lightMenu: nil)
 
-    var color: CGColor {
-        NSColor(srgbRed: red, green: green, blue: blue, alpha: 1).cgColor
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.notch === rhs.notch && lhs.darkMenu === rhs.darkMenu && lhs.lightMenu === rhs.lightMenu
     }
 
-    // Hue votes select the dominant color. Grayscale area controls how much of it to show.
-    static func sample(_ image: CGImage) -> ArtworkTint {
-        let side = 64
-        var pixels = [UInt8](repeating: 0, count: side * side * 4)
-        let rendered = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-                  let context = CGContext(data: buffer.baseAddress, width: side, height: side,
-                                          bitsPerComponent: 8, bytesPerRow: side * 4, space: space,
-                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
-                                              CGBitmapInfo.byteOrder32Big.rawValue) else { return false }
-            context.interpolationQuality = .medium
-            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
-            return true
-        }
-        guard rendered else { return .neutral }
+    func classicTexture(dark: Bool, highContrast: Bool) -> CGImage? {
+        highContrast ? nil : (dark ? darkMenu : lightMenu)
+    }
 
-        var bins = [SIMD4<Double>](repeating: .zero, count: 12)
-        var visible = 0
-        var colored = 0
-        for i in stride(from: 0, to: pixels.count, by: 4) {
-            let alpha = Double(pixels[i + 3])
-            guard alpha > 180 else { continue }
-            visible += 1
-            let r = Double(pixels[i]) / alpha
-            let g = Double(pixels[i + 1]) / alpha
-            let b = Double(pixels[i + 2]) / alpha
-            let chroma = max(r, g, b) - min(r, g, b)
-            let luma = 0.213 * r + 0.715 * g + 0.072 * b
-            guard chroma > 0.08, luma > 0.05, luma < 0.95 else { continue }
-            colored += 1
-            let hue = atan2(1.732 * (g - b), 2 * r - g - b)
-            let index = (Int((hue * 6 / .pi).rounded()) + 12) % 12
-            bins[index] += SIMD4(r, g, b, 1)
+    // Three small box filters approximate a Gaussian. Extend the edges so
+    // the outermost capsules don't pick up a transparent border.
+    static func sample(_ image: CGImage) -> ArtworkTint {
+        let side = 16
+        let stride = side * 4
+        let format = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8,
+                                      bytesPerRow: stride, space: space, bitmapInfo: format),
+              let data = context.data else { return .neutral }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        let scratch = UnsafeMutableRawPointer.allocate(byteCount: side * stride, alignment: 16)
+        defer { scratch.deallocate() }
+        var source = vImage_Buffer(data: data, height: UInt(side), width: UInt(side), rowBytes: stride)
+        var target = source
+        target.data = scratch
+        for _ in 0..<3 {
+            guard vImageBoxConvolve_ARGB8888(&source, &target, nil, 0, 0, 5, 5, nil,
+                                              vImage_Flags(kvImageEdgeExtend)) == kvImageNoError else { return .neutral }
+            swap(&source, &target)
         }
-        guard visible > 0 else { return .neutral }
-        let coverage = Double(colored) / Double(visible)
-        // Ignore small accents and gradually restore the full tint at 50% color coverage.
-        guard coverage > 0.10, let best = bins.max(by: { $0.w < $1.w }) else { return .neutral }
-        let tintAmount = min(1, (coverage - 0.10) / 0.40)
-        let rgb = best / best.w
-        let luma = 0.213 * rgb.x + 0.715 * rgb.y + 0.072 * rgb.z
-        let spread = max(rgb.x, rgb.y, rgb.z) - min(rgb.x, rgb.y, rgb.z)
-        let strength = min(0.7, 0.23 / max(spread, 0.001)) * tintAmount
-        func channel(_ raw: Double) -> CGFloat {
-            CGFloat(min(0.73, max(0.34, 0.56 + (raw - luma) * strength)))
+        let pixels = source.data.assumingMemoryBound(to: SIMD4<UInt8>.self)
+        guard (0..<side * side).contains(where: { pixels[$0].w > 32 }) else { return .neutral }
+
+        func texture(_ style: Style) -> CGImage? {
+            guard let canvas = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8,
+                                         bytesPerRow: stride, space: space, bitmapInfo: format),
+                  let output = canvas.data?.assumingMemoryBound(to: SIMD4<UInt8>.self) else { return nil }
+            for i in 0..<side * side {
+                let pixel = pixels[i]
+                // Composite transparent regions over neutral gray.
+                let gray = (255 - Double(pixel.w)) / 2
+                let rgb = (SIMD3<Double>(Double(pixel.x), Double(pixel.y), Double(pixel.z)) + gray) / 255
+                output[i] = style.correct(rgb)
+            }
+            return canvas.makeImage()
         }
-        return ArtworkTint(red: channel(rgb.x), green: channel(rgb.y), blue: channel(rgb.z))
+        return ArtworkTint(notch: texture(.notch), darkMenu: texture(.dark), lightMenu: texture(.light))
+    }
+
+    private enum Style {
+        case notch, dark, light
+
+        func correct(_ rgb: SIMD3<Double>) -> SIMD4<UInt8> {
+            let luma = 0.2126 * rgb.x + 0.7152 * rgb.y + 0.0722 * rgb.z
+            let base: Double
+            // Leave headroom for a translucent menu (background luminance 0.12 / 0.65).
+            switch self {
+            case .notch:
+                // On black, 0.36 sRGB keeps even the darkest gray above 3:1.
+                // Ease off the lift in midtones while retaining the highlight ceiling.
+                base = 0.36 + 0.16 * luma + 0.34 * luma * luma
+            case .dark: base = 0.73 + 0.17 * luma
+            case .light: base = 0.22 + 0.19 * luma
+            }
+            let chroma = rgb - luma
+            // Lift dim hues and scale all channels together to avoid hue shifts.
+            let limit = min(0.48 / max(0.01, chroma.max() - chroma.min()),
+                            (1 - base) / max(0.01, chroma.max()), base / max(0.01, -chroma.min()))
+            // Roll off smoothly as a channel approaches the edge of the gamut.
+            let gain = 1.8 * limit / sqrt(limit * limit + 1.8 * 1.8)
+            var color = base + chroma * gain
+            if self == .light {
+                func linear(_ c: Double) -> Double {
+                    c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+                }
+                let brightness = 0.2126 * linear(color.x) + 0.7152 * linear(color.y) + 0.0722 * linear(color.z)
+                if brightness > 0.175 { color *= 0.175 / brightness }
+            }
+            func byte(_ c: Double) -> UInt8 { UInt8(clamping: Int((c * 255).rounded())) }
+            return SIMD4(byte(color.x), byte(color.y), byte(color.z), 255)
+        }
     }
 }
 

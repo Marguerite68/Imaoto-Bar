@@ -10,7 +10,7 @@ public final class CapsuleSpectrumHostView: NSView {
     public let capsuleCount: Int
     public var capsuleWidth: CGFloat = 4.0 { didSet { refreshGeometry() } }
     public var capsuleSpacing: CGFloat = 3.0 { didSet { refreshGeometry() } }
-    public var barColor: NSColor = .white { didSet { applyColors() } }
+    public private(set) var texture: CGImage?
 
     public var isPaused: Bool = false {
         didSet {
@@ -100,33 +100,63 @@ public final class CapsuleSpectrumHostView: NSView {
             rootLayer.addSublayer(l)
             return l
         }
-        applyColors()
+        setTexture(nil, fallback: .white)
         refreshGeometry()
     }
 
-    private func applyColors() {
-        let cg = barColor.cgColor
+    public func setTexture(_ image: CGImage?, fallback: NSColor) {
+        let background = image == nil ? fallback.cgColor : nil
+        guard texture !== image || capsuleLayers.first?.backgroundColor != background else { return }
+        let animate = window != nil && !isHidden &&
+            !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion &&
+            !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        texture = image
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for l in capsuleLayers {
-            if window != nil, let previous = l.presentation()?.backgroundColor,
-               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                let fade = CABasicAnimation(keyPath: "backgroundColor")
-                fade.fromValue = previous
-                fade.toValue = cg
-                fade.duration = 0.35
-                l.add(fade, forKey: "backgroundColor")
+        for bar in capsuleLayers {
+            if animate {
+                // Fade the new surface over the current composite. A rapid skip
+                // leaves the in-flight blend underneath until the new one is opaque.
+                let overlay = CALayer()
+                overlay.contents = image
+                overlay.backgroundColor = background
+                overlay.frame = bar.bounds
+                overlay.contentsRect = bar.contentsRect
+                bar.masksToBounds = true
+                bar.addSublayer(overlay)
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = 0
+                fade.toValue = 1
+                fade.duration = 0.45
+                fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                CATransaction.begin()
+                CATransaction.setCompletionBlock { [weak bar, weak overlay] in
+                    guard let bar, let overlay, bar.sublayers?.last === overlay else { return }
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    bar.contents = overlay.contents
+                    bar.backgroundColor = overlay.backgroundColor
+                    bar.masksToBounds = overlay.contents != nil
+                    bar.sublayers = nil
+                    CATransaction.commit()
+                }
+                overlay.add(fade, forKey: "artworkFade")
+                CATransaction.commit()
+            } else {
+                bar.sublayers = nil
+                bar.backgroundColor = background
+                bar.masksToBounds = image != nil
+                bar.contents = image
             }
-            l.backgroundColor = cg
         }
         CATransaction.commit()
+        renderHeights()
     }
 
     public override func layout() {
         super.layout()
         updateBackingScale()
         refreshGeometry()
-        renderHeights()
     }
 
     public override func viewDidMoveToWindow() {
@@ -161,29 +191,36 @@ public final class CapsuleSpectrumHostView: NSView {
         metrics = m
         rootLayer.frame = bounds
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for i in 0..<capsuleCount {
-            let f = m.frame(for: i, normalizedHeight: 0)
-            let layer = capsuleLayers[i]
-            layer.position = CGPoint(x: f.midX, y: f.midY)
-            layer.bounds = CGRect(x: 0, y: 0, width: f.width, height: f.height)
-            layer.cornerRadius = f.width * 0.5
-        }
-        CATransaction.commit()
+        renderHeights()
     }
 
     private func renderHeights() {
         guard let m = metrics, !capsuleLayers.isEmpty else { return }
         let positions = follower.positions
+        let width = CGFloat(capsuleCount) * (m.barWidth + m.spacing) - m.spacing + m.barWidth * m.widthExpansion
+        let left = m.originX - m.barWidth * m.widthExpansion / 2
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for i in 0..<capsuleCount {
             let f = m.frame(for: i, normalizedHeight: CGFloat(positions[i]))
             let layer = capsuleLayers[i]
+            let center = CGPoint(x: f.midX, y: f.midY)
+            if layer.position != center { layer.position = center }
+            // Sample the fixed field in spectrum coordinates, never stretch it with the bar.
+            if texture != nil || layer.sublayers != nil {
+                let height = f.height / max(m.maxBarHeight, m.minHeight)
+                layer.contentsRect = CGRect(x: (f.minX - left) / width, y: (1 - height) / 2,
+                                            width: f.width / width, height: height)
+            }
             layer.bounds = CGRect(x: 0, y: 0, width: f.width, height: f.height)
             layer.cornerRadius = f.width * 0.5
+            if let overlays = layer.sublayers {
+                for overlay in overlays {
+                    overlay.frame = layer.bounds
+                    overlay.contentsRect = layer.contentsRect
+                }
+            }
         }
         CATransaction.commit()
     }

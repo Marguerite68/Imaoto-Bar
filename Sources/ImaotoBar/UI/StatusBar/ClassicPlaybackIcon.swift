@@ -47,8 +47,8 @@ final class ClassicPlaybackIcon: NSView {
     private func updateColor() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            bars.barColor = tint.classicColor(dark: dark,
-                highContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast) ?? .labelColor
+            let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+            bars.setTexture(tint.classicTexture(dark: dark, highContrast: highContrast), fallback: .labelColor)
         }
     }
 
@@ -60,13 +60,16 @@ final class ClassicPlaybackIcon: NSView {
         let id = presentation.trackID
         trackID = id
         artworkURL = presentation.artworkURL
-        guard let url = artworkURL else {
-            tint = .neutral
-            updateColor()
-            return
-        }
-        tintTask = Task { [weak self] in
-            let next = await ArtworkTintCache.shared.tint(trackID: id, url: url)
+        tintTask = Task { [weak self, artworkURL] in
+            let next: ArtworkTint
+            if let artworkURL {
+                next = await ArtworkTintCache.shared.tint(trackID: id, url: artworkURL)
+            } else {
+                next = .neutral
+            }
+            if next == .neutral {
+                try? await Task.sleep(for: ArtworkTint.missingArtworkDelay)
+            }
             guard !Task.isCancelled, let self else { return }
             self.tint = next
             self.updateColor()
@@ -119,30 +122,5 @@ struct ClassicPlaybackIconPreview: NSViewRepresentable {
 
     func updateNSView(_ view: ClassicPlaybackIcon, context: Context) {
         view.update(presentation, spectrum: spectrum)
-    }
-}
-
-extension ArtworkTint {
-    // The menu bar is translucent. Allow headroom for wallpaper rather than
-    // assuming its background is pure black or white.
-    func classicColor(dark: Bool, highContrast: Bool) -> NSColor? {
-        guard !highContrast, max(red, green, blue) - min(red, green, blue) >= 0.05 else { return nil }
-        let background: CGFloat = dark ? 0.12 : 0.65
-        func linear(_ value: CGFloat) -> CGFloat {
-            value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
-        }
-        for step in 0...12 {
-            let offset = CGFloat(step) * (dark ? 0.025 : -0.025)
-            let r = min(1, max(0, red + offset))
-            let g = min(1, max(0, green + offset))
-            let b = min(1, max(0, blue + offset))
-            let luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-            let contrast = dark ? (luminance + 0.05) / (background + 0.05)
-                                : (background + 0.05) / (luminance + 0.05)
-            if contrast >= 3 {
-                return NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
-            }
-        }
-        return nil
     }
 }

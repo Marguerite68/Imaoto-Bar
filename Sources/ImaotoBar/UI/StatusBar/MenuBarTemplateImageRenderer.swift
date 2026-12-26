@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 @MainActor
 enum MenuBarTemplateImageRenderer {
@@ -34,11 +35,8 @@ enum MenuBarTemplateImageRenderer {
         size: NSSize
     ) -> NSImage {
         let image = NSImage(size: size, flipped: true) { bounds in
-            let path = NSBezierPath(
-                roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
-                xRadius: 3,
-                yRadius: 3
-            )
+            let badge = RoundedRectangle(cornerRadius: 3, style: .continuous)
+            let path = NSBezierPath(cgPath: badge.path(in: bounds.insetBy(dx: 0.5, dy: 0.5)).cgPath)
             NSColor.black.withAlphaComponent(0.82).setStroke()
             path.lineWidth = 1
             path.stroke()

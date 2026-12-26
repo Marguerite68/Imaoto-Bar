@@ -181,7 +181,7 @@ private struct DisplayPreferencesView: View {
                     .font(.system(size: 13))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
 
                 if mediaInfo == nil {
