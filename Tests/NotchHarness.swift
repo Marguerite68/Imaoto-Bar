@@ -75,6 +75,12 @@ struct NotchHarness {
         settle(0.5)
         precondition(attempts == [100, 100, 100] && session.meter.levels == signal)
         precondition(!bars.isHidden && symbol.isHidden && !bars.isPaused)
+        icon.showFavoriteFeedback("star.fill")
+        settle(0.25)
+        precondition(bars.alphaValue == 0 && icon.subviews.last?.alphaValue == 1)
+        icon.showFavoriteFeedback(nil)
+        settle(0.25)
+        precondition(bars.alphaValue == 1 && icon.subviews.last?.alphaValue == 0)
         publish?([])
         precondition(bars.isHidden && !symbol.isHidden)
         precondition(session.issue == .silent && session.meter.levels.allSatisfy { $0 == 0 })
@@ -383,7 +389,7 @@ struct NotchHarness {
             return
         }
         let provider = IdleProvider()
-        let manager = NowPlayingManager(provider: provider)
+        let manager = NowPlayingManager(provider: provider, writeFavorite: { _, _ in true })
         settings.audioQualityRecognitionEnabled = true
         let quality = AudioQualityManager(mediaManager: manager, settings: settings,
                                           provider: TestQualityProvider(quality: hires),
@@ -391,7 +397,7 @@ struct NotchHarness {
         let track = MediaInfo(id: "test", title: "A long title for the expanded notch layout",
                               artist: "ImaotoBar", album: "A sample album",
                               artworkURL: URL(fileURLWithPath: "Resources/Assets/AppIconArtwork.png"),
-                              application: .appleMusic, playbackState: .playing)
+                              application: .appleMusic, playbackState: .playing, isFavorite: false)
         provider.onMediaChanged?(track)
         // Only activation of this process is a failure. The user may switch
         // other apps while the multi-second desktop test is running.
@@ -495,6 +501,19 @@ struct NotchHarness {
             }
             settings.language = .simplifiedChinese
             settle(0.15)
+            guard let star = panel.favoriteArea else { fatalError("missing favorite button") }
+            precondition(star.bounds.width >= 22 && star.bounds.height >= 20)
+            let starClick = NSEvent.mouseEvent(with: .leftMouseDown,
+                location: star.convert(NSPoint(x: star.bounds.midX, y: star.bounds.midY), to: nil),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+            panel.sendEvent(starClick)
+            settle(0.4)
+            precondition(manager.mediaInfo?.isFavorite == true && manager.favoritePulse == 1)
+            panel.sendEvent(starClick)
+            settle(0.55)
+            precondition(manager.mediaInfo?.isFavorite == false && manager.favoritePulse == 1)
+            precondition(panel.frame == layout.expandedPanel)
             let chinese = metadataImage()
             let currentTrack = manager.mediaInfo
             settings.language = .english

@@ -54,11 +54,22 @@ struct NotchContentView: View {
                             SpectrumBars(meter: meter, tint: tint)
                         }
                     }
+                    .opacity(manager.favoriteFeedback == nil ? 1 : 0)
+                    .overlay {
+                        if let symbol = manager.favoriteFeedback {
+                            Image(systemName: symbol)
+                                .font(.system(size: 15, weight: .medium))
+                                .transition(.opacity)
+                        }
+                    }
+                    .animation(.easeInOut(duration: 0.2), value: manager.favoriteFeedback != nil)
                     .position(x: rightCenter, y: compact.midY)
                     .transition(.opacity)
                 }
 
-                NotchMetadata(language: settings.language, media: media, recognitionEnabled: settings.audioQualityRecognitionEnabled,
+                NotchMetadata(manager: manager, active: visible && state.expanded,
+                              speed: settings.immersiveScrollingSpeed, language: settings.language,
+                              media: media, recognitionEnabled: settings.audioQualityRecognitionEnabled,
                               quality: quality.quality, unavailableReason: quality.unavailableReason)
                     .frame(width: layout.metadata.width, height: layout.metadata.height, alignment: .leading)
                     .position(x: layout.metadata.midX, y: layout.metadata.midY)

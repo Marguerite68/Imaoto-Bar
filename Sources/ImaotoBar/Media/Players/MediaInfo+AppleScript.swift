@@ -6,10 +6,10 @@ extension MediaInfo {
 
         let fields = scriptOutput.split(
             separator: "\u{001E}",
-            maxSplits: 6,
+            maxSplits: 7,
             omittingEmptySubsequences: false
         ).map(String.init)
-        guard (6...7).contains(fields.count), fields[0] == source.rawValue, !fields[3].isEmpty else {
+        guard (6...8).contains(fields.count), fields[0] == source.rawValue, !fields[3].isEmpty else {
             throw MediaReadError.invalidResponse
         }
 
@@ -22,7 +22,7 @@ extension MediaInfo {
         }
 
         let fallbackID = [fields[3], fields[4], fields[5]].joined(separator: "|")
-        let artworkURL = fields.count == 7 ? Self.artworkURL(from: fields[6]) : nil
+        let artworkURL = fields.count >= 7 ? Self.artworkURL(from: fields[6]) : nil
         self.init(
             id: "\(fields[0]):\(fields[2].isEmpty ? fallbackID : fields[2])",
             title: fields[3],
@@ -30,7 +30,8 @@ extension MediaInfo {
             album: fields[5].isEmpty ? nil : fields[5],
             artworkURL: artworkURL,
             application: source,
-            playbackState: playbackState
+            playbackState: playbackState,
+            isFavorite: fields.count == 8 ? Bool(fields[7]) : nil
         )
     }
 

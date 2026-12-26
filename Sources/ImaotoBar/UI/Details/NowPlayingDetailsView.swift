@@ -14,41 +14,34 @@ struct NowPlayingDetailsView: View {
         )
     }
 
-    private var mediaPanelWidth: CGFloat {
-        DetailsPanelLayout.width(
-            for: manager.mediaInfo,
-            recognitionEnabled: settings.audioQualityRecognitionEnabled
-        )
-    }
-
     var body: some View {
         if let mediaInfo = manager.mediaInfo {
-            HStack(alignment: .center, spacing: 16) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(mediaInfo.title)
-                        .font(.headline)
-                        .lineLimit(2)
-                    Text(mediaInfo.artist ?? L10n.text(.unknownArtist, language: settings.language))
-                        .foregroundStyle(.secondary)
-                    if let album = mediaInfo.album, !album.isEmpty {
-                        Text(album)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text("\(mediaInfo.application.displayName) · \(mediaInfo.playbackState.displayName(language: settings.language))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    QualityDetailsRow(state: qualityState, language: settings.language)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
+            HStack(alignment: .center, spacing: DetailsPanelLayout.metadataArtworkSpacing) {
                 AlbumArtworkView(
                     mediaInfo: mediaInfo,
                     size: DetailsPanelLayout.artworkSize(
                         recognitionEnabled: settings.audioQualityRecognitionEnabled
                     )
                 )
+
+                VStack(alignment: .leading, spacing: 6) {
+                    TrackHeading(manager: manager, media: mediaInfo, language: settings.language,
+                                 inNotch: false, active: true, speed: settings.scrollingSpeed)
+                    Text(mediaInfo.album ?? "")
+                        .font(.caption)
+                        .lineLimit(1)
+                        .frame(height: 14)
+                        .foregroundStyle(.secondary)
+                    Text("\(mediaInfo.application.displayName) · \(mediaInfo.playbackState.displayName(language: settings.language))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    if settings.audioQualityRecognitionEnabled {
+                        QualityDetailsRow(state: qualityState, language: settings.language)
+                            .frame(height: 22)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(
                 DetailsPanelLayout.padding(
@@ -56,7 +49,7 @@ struct NowPlayingDetailsView: View {
                 )
             )
             .frame(
-                width: mediaPanelWidth,
+                width: DetailsPanelLayout.mediaWidth,
                 height: DetailsPanelLayout.height(
                     recognitionEnabled: settings.audioQualityRecognitionEnabled
                 ),

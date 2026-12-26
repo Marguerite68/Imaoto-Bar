@@ -167,6 +167,10 @@ final class MarqueeLayerView: NSView {
 
 @MainActor
 final class StatusItemContentView: NSView {
+    func showFavoriteFeedback(_ symbol: String?) {
+        iconView.showFavoriteFeedback(symbol)
+    }
+
     private let iconView = ClassicPlaybackIcon(frame: .zero)
 
     func clear() {

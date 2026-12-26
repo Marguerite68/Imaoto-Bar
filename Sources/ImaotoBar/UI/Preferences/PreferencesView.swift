@@ -280,23 +280,12 @@ private struct DisplayPreferencesView: View {
                         }
                         .pickerStyle(.segmented)
 
-                        LabeledContent(L10n.text(.scrollingSpeed)) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "tortoise.fill")
-                                    .foregroundStyle(.secondary)
-                                Slider(
-                                    value: $settings.scrollingSpeed,
-                                    in: MarqueeSettingRange.minimumSpeed...MarqueeSettingRange.maximumSpeed,
-                                    step: MarqueeSettingRange.speedStep
-                                )
-                                Image(systemName: "hare.fill")
-                                    .foregroundStyle(.secondary)
-                                Text("\(Int(settings.scrollingSpeed)) pt/s")
-                                    .monospacedDigit()
-                                    .frame(width: 58, alignment: .trailing)
-                            }
-                        }
+                        speedControl($settings.scrollingSpeed)
                     }
+                }
+            } else {
+                Section(L10n.text(.scrollingDisplay)) {
+                    speedControl($settings.immersiveScrollingSpeed)
                 }
             }
 
@@ -353,6 +342,25 @@ private struct DisplayPreferencesView: View {
         .onChange(of: settings.maximumCharacters) { _, newValue in
             if !isMaximumCharactersFieldFocused {
                 maximumCharactersInput = String(newValue)
+            }
+        }
+    }
+
+    private func speedControl(_ speed: Binding<Double>) -> some View {
+        LabeledContent(L10n.text(.scrollingSpeed)) {
+            HStack(spacing: 6) {
+                Image(systemName: "tortoise.fill")
+                    .foregroundStyle(.secondary)
+                Slider(
+                    value: speed,
+                    in: MarqueeSettingRange.minimumSpeed...MarqueeSettingRange.maximumSpeed,
+                    step: MarqueeSettingRange.speedStep
+                )
+                Image(systemName: "hare.fill")
+                    .foregroundStyle(.secondary)
+                Text("\(Int(speed.wrappedValue)) pt/s")
+                    .monospacedDigit()
+                    .frame(width: 58, alignment: .trailing)
             }
         }
     }

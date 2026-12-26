@@ -79,16 +79,17 @@ struct MarqueeAnimationPlan {
     ) -> MarqueeAnimationPlan? {
         guard travelDistance > 0.5, pointsPerSecond > 0 else { return nil }
 
-        let headDelay = 1.4
+        let headDelay = TrackScrollPlan.hold
         let endDelay = 1.0
         let movementDuration = TimeInterval(travelDistance / pointsPerSecond)
 
         switch mode {
         case .loop:
+            let duration = headDelay + movementDuration
             return MarqueeAnimationPlan(
-                values: [0, -travelDistance],
-                keyTimes: [0, 1],
-                duration: movementDuration
+                values: [0, 0, -travelDistance],
+                keyTimes: [0, NSNumber(value: headDelay / duration), 1],
+                duration: duration
             )
         case .pingPong:
             let duration = headDelay + movementDuration + endDelay + movementDuration
@@ -145,5 +146,38 @@ enum TextMeasurer {
     static func width(of text: String, font: NSFont) -> CGFloat {
         let attributes: [NSAttributedString.Key: Any] = [.font: font]
         return ceil((text as NSString).size(withAttributes: attributes).width)
+    }
+}
+
+/// Both lines use the same elapsed time. Each lap ends with the second copy
+/// exactly at the first copy's origin, so the next hold has no visible reset.
+struct TrackScrollPlan: Hashable {
+    static let hold: TimeInterval = 2
+    static let gap: CGFloat = 32
+    private let speed: CGFloat
+    private static let brakingTime: TimeInterval = 0.8
+    let titleDistance: CGFloat
+    let artistDistance: CGFloat
+
+    init(titleWidth: CGFloat, artistWidth: CGFloat, viewport: CGFloat, speed: CGFloat = 30) {
+        self.speed = max(1, speed)
+        titleDistance = titleWidth > viewport ? titleWidth + Self.gap : 0
+        artistDistance = artistWidth > viewport ? artistWidth + Self.gap : 0
+    }
+
+    private var longest: CGFloat { max(titleDistance, artistDistance) }
+    var duration: TimeInterval {
+        longest == 0 ? 0 : longest / speed + Self.brakingTime / 2
+    }
+
+    func offset(distance: CGFloat, elapsed: TimeInterval) -> CGFloat {
+        guard distance > 0, elapsed > 0 else { return 0 }
+        if distance < longest { return min(distance, elapsed * speed) }
+        // Constant deceleration covers half the distance of cruising at full speed.
+        let remaining = max(0, duration - elapsed)
+        if remaining < Self.brakingTime {
+            return distance - speed * remaining * remaining / (2 * Self.brakingTime)
+        }
+        return elapsed * speed
     }
 }

@@ -21,7 +21,7 @@
     <key>CFBundleShortVersionString</key>
 	<string>0.2.2</string>
     <key>CFBundleVersion</key>
-	<string>37</string>
+	<string>39</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.2</string>
     <key>LSUIElement</key>
@@ -31,6 +31,6 @@
     <key>NSAudioCaptureUsageDescription</key>
     <string>ImaotoBar 需要分析当前播放器的音频输出以显示实时频谱。</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>ImaotoBar 需要读取 Music 或 Spotify 当前播放的歌曲信息。</string>
+    <string>ImaotoBar 需要读取 Music 或 Spotify 当前播放的歌曲信息，并在你操作时更新 Music 的喜爱状态。</string>
 </dict>
 </plist>

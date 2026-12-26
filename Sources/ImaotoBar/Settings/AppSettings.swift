@@ -100,6 +100,7 @@ final class AppSettings: ObservableObject {
         static let scrollingEnabled = "scrollingEnabled"
         static let marqueeMode = "marqueeMode"
         static let scrollingSpeed = "scrollingSpeed"
+        static let immersiveScrollingSpeed = "immersiveScrollingSpeed"
         static let fontWeight = "fontWeight"
         static let audioQualityRecognitionEnabled = "audioQualityRecognitionEnabled"
         static let didRequestAudioQualityAccessibility = "didRequestAudioQualityAccessibility"
@@ -129,6 +130,10 @@ final class AppSettings: ObservableObject {
 
     @Published var marqueeMode: MarqueeMode {
         didSet { defaults.set(marqueeMode.rawValue, forKey: Key.marqueeMode) }
+    }
+
+    @Published var immersiveScrollingSpeed: Double {
+        didSet { defaults.set(immersiveScrollingSpeed, forKey: Key.immersiveScrollingSpeed) }
     }
 
     @Published var scrollingSpeed: Double {
@@ -195,11 +200,13 @@ final class AppSettings: ObservableObject {
             : defaults.bool(forKey: Key.scrollingEnabled)
         marqueeMode = defaults.string(forKey: Key.marqueeMode)
             .flatMap(MarqueeMode.init(rawValue:)) ?? .loop
-        let storedSpeed = defaults.double(forKey: Key.scrollingSpeed)
-        scrollingSpeed = storedSpeed == 0 ? 28 : min(
-            max(storedSpeed, MarqueeSettingRange.minimumSpeed),
-            MarqueeSettingRange.maximumSpeed
-        )
+        func speed(_ key: String, fallback: Double) -> Double {
+            let stored = defaults.double(forKey: key)
+            return stored == 0 ? fallback : min(max(stored, MarqueeSettingRange.minimumSpeed),
+                                                MarqueeSettingRange.maximumSpeed)
+        }
+        scrollingSpeed = speed(Key.scrollingSpeed, fallback: 28)
+        immersiveScrollingSpeed = speed(Key.immersiveScrollingSpeed, fallback: 30)
         fontWeight = defaults.string(forKey: Key.fontWeight)
             .flatMap(MenuBarFontWeight.init(rawValue:)) ?? .medium
         audioQualityRecognitionEnabled = defaults.bool(
@@ -222,6 +229,7 @@ final class AppSettings: ObservableObject {
         scrollingEnabled: Bool = true,
         marqueeMode: MarqueeMode = .loop,
         scrollingSpeed: Double = 28,
+        immersiveScrollingSpeed: Double = 30,
         fontWeight: MenuBarFontWeight = .medium,
         audioQualityRecognitionEnabled: Bool = false,
         mediaSourcePriority: [MediaSource] = MediaSource.allCases,
@@ -234,6 +242,7 @@ final class AppSettings: ObservableObject {
         self.scrollingEnabled = scrollingEnabled
         self.marqueeMode = marqueeMode
         self.scrollingSpeed = scrollingSpeed
+        self.immersiveScrollingSpeed = immersiveScrollingSpeed
         self.fontWeight = fontWeight
         self.audioQualityRecognitionEnabled = audioQualityRecognitionEnabled
         didRequestAudioQualityAccessibility = false

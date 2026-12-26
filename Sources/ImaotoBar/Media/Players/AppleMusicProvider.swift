@@ -56,6 +56,6 @@ final class AppleMusicProvider: PlayerProvider {
 private extension MediaInfo {
     func withArtwork(_ url: URL?) -> MediaInfo {
         MediaInfo(id: id, title: title, artist: artist, album: album, artworkURL: url,
-                  application: application, playbackState: playbackState)
+                  application: application, playbackState: playbackState, isFavorite: isFavorite)
     }
 }

@@ -21,6 +21,7 @@ struct MediaHarness {
                 }
             }
         }
+        try await checkFavorites()
         try await checkArtwork()
         try await checkSchedule()
         try await checkEvents()
@@ -62,14 +63,14 @@ struct MediaHarness {
                     try Data(id.utf8).write(to: URL(fileURLWithPath: path))
                 }
             }
-            return ["appleMusic", "playing", id, "Title", "", "", path].joined(separator: "\u{1E}")
+            return ["appleMusic", "playing", id, "Title", "", "", path, "true"].joined(separator: "\u{1E}")
         }
         let first = try await player.read()
         for _ in 1..<240 {
             let next = try await player.read()
             precondition(next == first)
         }
-        precondition(exports == 1 && first?.artworkURL != nil)
+        precondition(exports == 1 && first?.artworkURL != nil && first?.isFavorite == true)
         try FileManager.default.removeItem(at: first!.artworkURL!)
         let restored = try await player.read()
         precondition(exports == 2)
@@ -111,7 +112,52 @@ private final class MockPlayer: PlayerProvider {
     }
 }
 
+@MainActor
+private final class FavoriteFeed: MediaProvider {
+    let identifier = "favorite-test"
+    var onIssuesChanged: (([MediaSource: MediaIssue]) -> Void)?
+    var onMediaChanged: ((MediaInfo?) -> Void)?
+    func startMonitoring() {}
+    func stopMonitoring() {}
+}
+
 extension MediaHarness {
+    private static func checkFavorites() async throws {
+        let feed = FavoriteFeed()
+        var writes = [Bool]()
+        var success = true
+        let manager = NowPlayingManager(provider: feed) { track, desired in
+            writes.append(desired)
+            return success
+        }
+        let fields = ["appleMusic", "playing", "123", "Title", "", "", "", "false"]
+        let media = try MediaInfo(scriptOutput: fields.joined(separator: "\u{1E}"), source: .appleMusic)!
+        feed.onMediaChanged?(media)
+        let scrollID = manager.scrollResetID
+        manager.toggleFavorite()
+        manager.toggleFavorite()
+        try await waitUntil { !manager.savingFavorite }
+        precondition(writes == [true] && manager.mediaInfo?.isFavorite == true && manager.favoritePulse == 1)
+        manager.toggleFavorite()
+        try await waitUntil { !manager.savingFavorite }
+        precondition(writes == [true, false] && manager.mediaInfo?.isFavorite == false && manager.favoritePulse == 1)
+        precondition(scrollID == manager.scrollResetID)
+        success = false
+        manager.toggleFavorite()
+        try await waitUntil { !manager.savingFavorite }
+        precondition(manager.favoriteFeedback == "exclamationmark.circle" && manager.mediaInfo?.isFavorite == false)
+        success = true
+        manager.toggleFavorite()
+        feed.onMediaChanged?(track(.spotify, .playing))
+        try await waitUntil { !manager.savingFavorite }
+        manager.toggleFavorite()
+        precondition(manager.favoriteFeedback == nil && manager.mediaInfo?.isFavorite == nil && writes.count == 4)
+        feed.onMediaChanged?(track(.appleMusic, .playing))
+        manager.toggleFavorite()
+        precondition(!manager.savingFavorite)
+        print("PASS: favorite state, rapid clicks, add-only pulse, failure and changed source")
+    }
+
     private static func waitUntil(_ condition: () -> Bool) async throws {
         let limit = ContinuousClock.now + .seconds(2)
         while !condition() {

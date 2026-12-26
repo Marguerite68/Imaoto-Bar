@@ -4,6 +4,7 @@ import SwiftUI
 
 @MainActor
 final class ClassicPlaybackIcon: NSView {
+    private let feedback = NSImageView()
     private let symbol = NSImageView()
     private let bars = CapsuleSpectrumHostView(capsuleCount: 5)
     private var observation: AnyCancellable?
@@ -23,6 +24,9 @@ final class ClassicPlaybackIcon: NSView {
         bars.capsuleSpacing = 1.5
         bars.isHidden = true
         addSubview(bars)
+        feedback.alphaValue = 0
+        feedback.contentTintColor = .musicBlue
+        addSubview(feedback)
         contrastObserver = NSWorkspace.shared.notificationCenter
             .publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
             .receive(on: DispatchQueue.main)
@@ -37,6 +41,20 @@ final class ClassicPlaybackIcon: NSView {
         super.layout()
         symbol.frame = bounds
         bars.frame = bounds
+        feedback.frame = bounds
+    }
+
+    func showFavoriteFeedback(_ name: String?) {
+        if let name {
+            feedback.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            feedback.animator().alphaValue = name == nil ? 0 : 1
+            bars.animator().alphaValue = name == nil ? 1 : 0
+            symbol.animator().alphaValue = name == nil ? 1 : 0
+        }
     }
 
     override func viewDidChangeEffectiveAppearance() {

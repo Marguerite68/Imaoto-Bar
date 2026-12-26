@@ -18,6 +18,7 @@ final class MediaCoordinator: MediaProvider {
     private let isRunning: (MediaSource) -> Bool
     private var subscriptions = Set<AnyCancellable>()
     private var schedules = [MediaSource: RefreshSchedule]()
+    private var forcePublish = false
     private var lastPublishedMedia: MediaInfo?
     private var monitoring = false
     private var sleeping = false
@@ -129,6 +130,12 @@ final class MediaCoordinator: MediaProvider {
         resync()
     }
 
+    func refreshAfterFavoriteChange() {
+        // The manager may have already shown the confirmed write while a read was in flight.
+        forcePublish = true
+        resync()
+    }
+
     func resync() {
         guard monitoring, !sleeping else { return }
         cancelBatch()
@@ -192,7 +199,8 @@ final class MediaCoordinator: MediaProvider {
            state.issue == .timeout || state.issue == .failed {
             return
         }
-        if selected != lastPublishedMedia {
+        if forcePublish || selected != lastPublishedMedia {
+            forcePublish = false
             lastPublishedMedia = selected
             onMediaChanged?(selected)
         }

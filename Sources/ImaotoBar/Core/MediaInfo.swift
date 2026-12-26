@@ -26,6 +26,7 @@ struct MediaInfo: Identifiable, Equatable, Sendable {
     let artworkURL: URL?
     let application: MediaSource
     let playbackState: PlaybackState
+    var isFavorite: Bool?
 
     init(
         id: String,
@@ -34,7 +35,8 @@ struct MediaInfo: Identifiable, Equatable, Sendable {
         album: String?,
         artworkURL: URL? = nil,
         application: MediaSource,
-        playbackState: PlaybackState
+        playbackState: PlaybackState,
+        isFavorite: Bool? = nil
     ) {
         self.id = id
         self.title = title
@@ -43,6 +45,7 @@ struct MediaInfo: Identifiable, Equatable, Sendable {
         self.artworkURL = artworkURL
         self.application = application
         self.playbackState = playbackState
+        self.isFavorite = application == .appleMusic ? isFavorite : nil
     }
 
     var menuBarText: String {
@@ -58,7 +61,8 @@ struct MediaInfo: Identifiable, Equatable, Sendable {
             album: album,
             artworkURL: artworkURL,
             application: application,
-            playbackState: state
+            playbackState: state,
+            isFavorite: isFavorite
         )
     }
 }

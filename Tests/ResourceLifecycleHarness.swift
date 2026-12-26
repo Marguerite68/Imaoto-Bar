@@ -6,7 +6,14 @@ struct ResourceLifecycleHarness {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let settings = AppSettings(transientDisplayMode: .title)
-        let manager = NowPlayingManager(provider: EmptyMediaProvider())
+        let feed = EmptyMediaProvider()
+        let manager = NowPlayingManager(provider: feed)
+        let long = MediaInfo(id: "long", title: String(repeating: "Long title ", count: 8),
+                             artist: String(repeating: "Long artist ", count: 6), album: "Album",
+                             application: .appleMusic, playbackState: .playing, isFavorite: false)
+        let short = MediaInfo(id: "short", title: "Song", artist: "Artist", album: nil,
+                              application: .spotify, playbackState: .playing)
+        feed.onMediaChanged?(long)
         let quality = AudioQualityManager(mediaManager: manager, settings: settings,
                                           provider: EmptyQualityProvider(), isAccessibilityTrusted: { false })
         let item = NSStatusBar.system.statusItem(withLength: 24)
@@ -24,6 +31,11 @@ struct ResourceLifecycleHarness {
             for _ in 0..<5 {
                 controller.toggle(relativeTo: button)
                 precondition(controller.isShown && panel.contentView?.subviews.count == 1)
+                let originalFrame = panel.frame
+                feed.onMediaChanged?(short)
+                precondition(panel.frame == originalFrame && originalFrame.width == 420)
+                feed.onMediaChanged?(long)
+                precondition(panel.frame == originalFrame)
                 controller.close()
                 precondition(!controller.isShown && panel.contentView?.subviews.isEmpty == true)
             }

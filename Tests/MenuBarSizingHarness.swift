@@ -120,8 +120,9 @@ struct MenuBarSizingHarness {
             travelDistance: 100,
             mode: .loop,
             pointsPerSecond: 20
-        ), loopPlan.values == [0, -100],
-           loopPlan.duration == 5 else {
+        ), loopPlan.values == [0, 0, -100],
+           loopPlan.keyTimes[1].doubleValue == 2.0 / 7,
+           loopPlan.duration == 7 else {
             fputs("FAIL: loop animation jumps instead of crossing its repeat boundary seamlessly\n", stderr)
             exit(1)
         }
@@ -168,7 +169,7 @@ struct MenuBarSizingHarness {
             mode: .pingPong,
             pointsPerSecond: 20
         ), pingPongPlan.values == [0, 0, -100, -100, 0],
-           pingPongPlan.duration == 12.4 else {
+           pingPongPlan.duration == 13 else {
             fputs("FAIL: ping-pong animation does not pause at both ends\n", stderr)
             exit(1)
         }
@@ -245,20 +246,37 @@ struct MenuBarSizingHarness {
             application: .appleMusic,
             playbackState: .playing
         )
-        let shortDetailsWidth = DetailsPanelLayout.width(
-            for: shortDetailsMedia,
-            recognitionEnabled: true
-        )
-        let longDetailsWidth = DetailsPanelLayout.width(
-            for: longDetailsMedia,
-            recognitionEnabled: true
-        )
-        guard shortDetailsWidth < longDetailsWidth,
-              longDetailsWidth == DetailsPanelLayout.maximumWidth,
-              DetailsPanelLayout.metadataArtworkSpacing == 16 else {
-            fputs("FAIL: details-panel width does not adapt to metadata length\n", stderr)
-            exit(1)
+        for recognition in [true, false] {
+            let short = DetailsPanelLayout.contentSize(for: shortDetailsMedia, recognitionEnabled: recognition)
+            let long = DetailsPanelLayout.contentSize(for: longDetailsMedia, recognitionEnabled: recognition)
+            precondition(short == long && short.width == 420)
         }
+
+        let suite = "ScrollTest-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let speeds = AppSettings(defaults: defaults)
+        precondition(speeds.scrollingSpeed == 28 && speeds.immersiveScrollingSpeed == 30)
+        speeds.scrollingSpeed = 18
+        speeds.immersiveScrollingSpeed = 52
+        let restored = AppSettings(defaults: defaults)
+        precondition(restored.scrollingSpeed == 18 && restored.immersiveScrollingSpeed == 52)
+        let faster = TrackScrollPlan(titleWidth: 328, artistWidth: 238, viewport: 200, speed: restored.immersiveScrollingSpeed)
+        precondition(faster.offset(distance: faster.artistDistance, elapsed: 2) == 104)
+        let pair = TrackScrollPlan(titleWidth: 328, artistWidth: 238, viewport: 200)
+        precondition(pair.duration == 12.4 && TrackScrollPlan.hold == 2)
+        for distance in [pair.titleDistance, pair.artistDistance] {
+            precondition(pair.offset(distance: distance, elapsed: 2) == 60)
+            precondition(pair.offset(distance: distance, elapsed: pair.duration) == distance)
+        }
+        precondition(pair.offset(distance: pair.artistDistance, elapsed: 10) == 270)
+        precondition(pair.offset(distance: pair.titleDistance, elapsed: 10) == 300)
+        precondition(pair.offset(distance: pair.titleDistance, elapsed: 12) == 357)
+        let solo = TrackScrollPlan(titleWidth: 200, artistWidth: 328, viewport: 200)
+        precondition(solo.offset(distance: solo.titleDistance, elapsed: 8) == 0)
+        precondition(solo.offset(distance: solo.artistDistance, elapsed: 12) == 357)
+        precondition(TrackScrollPlan(titleWidth: 90, artistWidth: 80, viewport: 200).duration == 0)
+        print("PASS: synchronized laps, waiting, braking, static short lines and constant panel width")
 
         let idleDetailsSize = DetailsPanelLayout.contentSize(
             for: nil,
@@ -270,7 +288,7 @@ struct MenuBarSizingHarness {
         )
         guard idleDetailsSize == DetailsPanelLayout.idleContentSize,
               accessibilityIdleDetailsSize == idleDetailsSize,
-              idleDetailsSize.width < shortDetailsWidth,
+              idleDetailsSize.width < DetailsPanelLayout.mediaWidth,
               idleDetailsSize.height < DetailsPanelLayout.height(recognitionEnabled: false) else {
             fputs("FAIL: idle details panel does not shrink to its centered message\n", stderr)
             exit(1)

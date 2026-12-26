@@ -14,12 +14,15 @@ final class NotchPanel: NSPanel {
     private var fullScreenMonitor: NotchFullScreenMonitor?
     private var outsideClick: Any?
     private var localClick: Any?
+    private let manager: NowPlayingManager
+    weak var favoriteArea: NSView?
     weak var infoButton: NotchInfoButton.Control?
     var onMenu: ((NSEvent, NSView) -> Void)?
 
     init(layout: NotchLayout, manager: NowPlayingManager, settings: AppSettings, quality: AudioQualityManager,
          spectrum: SpectrumSession, fullScreenCheck: (() -> Bool)? = nil) {
         self.layout = layout
+        self.manager = manager
         super.init(contentRect: layout.panel, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         isOpaque = false
@@ -140,7 +143,12 @@ final class NotchPanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
-            if state.expanded, let button = infoButton, button.window === self,
+            if !state.expanded, event.modifierFlags.contains(.option), manager.mediaInfo?.isFavorite != nil {
+                manager.toggleFavorite()
+            } else if state.expanded, let area = favoriteArea, area.window === self,
+                      area.bounds.contains(area.convert(event.locationInWindow, from: nil)) {
+                manager.toggleFavorite()
+            } else if state.expanded, let button = infoButton, button.window === self,
                button.bounds.contains(button.convert(event.locationInWindow, from: nil)) {
                 button.toggleExplanation()
             } else {

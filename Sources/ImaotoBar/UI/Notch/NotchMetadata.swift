@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct NotchMetadata: View {
+    @ObservedObject var manager: NowPlayingManager
+    let active: Bool
+    let speed: Double
     let language: AppLanguage
     let media: MediaInfo
     let recognitionEnabled: Bool
@@ -17,23 +20,20 @@ struct NotchMetadata: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(media.title)
-                .font(.system(size: 17, weight: .semibold))
-                .lineLimit(2)
-                .layoutPriority(1)
-            Text(media.artist ?? L10n.text(.unknownArtist, language: language))
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(.white.opacity(0.86))
-            if let album = media.album, !album.isEmpty {
-                Text(album)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-            }
+            TrackHeading(manager: manager, media: media, language: language,
+                         inNotch: true, active: active, speed: speed)
+            Text(media.album ?? "")
+                .font(.system(size: 12))
+                .frame(height: 15)
+                .foregroundStyle(.secondary)
             Text(media.application.displayName + " · " + media.playbackState.displayName(language: language))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.top, 3)
-            QualityDetailsRow(state: qualityState, inNotch: true, language: language)
+            if recognitionEnabled {
+                QualityDetailsRow(state: qualityState, inNotch: true, language: language)
+                    .frame(height: 22)
+            }
         }
         .lineLimit(1)
         .truncationMode(.tail)

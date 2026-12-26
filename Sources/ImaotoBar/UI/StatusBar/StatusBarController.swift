@@ -15,6 +15,7 @@ final class StatusBarController: NSObject, ObservableObject {
     private let spectrum: SpectrumSession
     private var diagnostics: NotchDiagnostics?
     private var notch: NotchPanel?
+    private var favoriteObserver: AnyCancellable?
     private var modeObserver: AnyCancellable?
     private var lastPresentation: StatusBarPresentation?
     private var presentationObserver: StatusBarPresentationObserver?
@@ -40,6 +41,9 @@ final class StatusBarController: NSObject, ObservableObject {
 
         diagnostics = NotchDiagnostics(manager: manager, spectrum: spectrum)
         configureStatusButton()
+        favoriteObserver = manager.$favoriteFeedback.sink { [weak self] symbol in
+            self?.statusItemContentView.showFavoriteFeedback(symbol)
+        }
         observePresentationChanges()
         modeObserver = settings.$presentationMode
             .combineLatest(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
@@ -141,6 +145,8 @@ final class StatusBarController: NSObject, ObservableObject {
         case .rightMouseUp:
             detailsPanel.close()
             makeContextMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
+        case .leftMouseUp where NSApp.currentEvent?.modifierFlags.contains(.option) == true && manager.mediaInfo?.isFavorite != nil:
+            manager.toggleFavorite()
         default:
             toggleDetailsPopover(from: sender)
         }

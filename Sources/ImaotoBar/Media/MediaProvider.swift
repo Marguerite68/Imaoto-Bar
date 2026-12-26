@@ -21,4 +21,9 @@ protocol MediaProvider: AnyObject {
 
     func startMonitoring()
     func stopMonitoring()
+    func refreshAfterFavoriteChange()
+}
+
+extension MediaProvider {
+    func refreshAfterFavoriteChange() {}
 }
