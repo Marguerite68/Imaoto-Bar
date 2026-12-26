@@ -1,6 +1,7 @@
 import AppKit
 
 enum DetailsPanelLayout {
+    static let padding: CGFloat = 20
     static let mediaWidth: CGFloat = 420
     static let metadataArtworkSpacing: CGFloat = 16
     static var idleMessage: String { L10n.text(.noReadableMedia) }
@@ -26,15 +27,22 @@ enum DetailsPanelLayout {
         )
     }
 
+    static func artworkRadius(recognitionEnabled: Bool) -> CGFloat {
+        artworkSize(recognitionEnabled: recognitionEnabled) * 0.1
+    }
+
+    // Concentric corners keep the inset visually even around the cover.
+    static func panelRadius(for size: NSSize) -> CGFloat {
+        guard size.width == mediaWidth else { return 14 }
+        let recognition = size.height == height(recognitionEnabled: true)
+        return padding + artworkRadius(recognitionEnabled: recognition)
+    }
+
     static func height(recognitionEnabled: Bool) -> CGFloat {
-        recognitionEnabled ? 140 : 116
+        artworkSize(recognitionEnabled: recognitionEnabled) + 2 * padding
     }
 
     static func artworkSize(recognitionEnabled: Bool) -> CGFloat {
         recognitionEnabled ? 112 : 84
-    }
-
-    static func padding(recognitionEnabled: Bool) -> CGFloat {
-        recognitionEnabled ? 14 : 16
     }
 }

@@ -18,8 +18,9 @@ struct NotchArtworkMotion: View, Animatable {
         let haze = reduceMotion ? 0 : Self.haze(progress)
         let corner = 4 + 6 * min(1, max(0, progress))
         // Convert the displayed radius back to the unscaled face before projection.
-        let scale = frame.width / NotchArtworkView.side
-        NotchArtworkView(media: media, tint: $tint, cornerRadius: corner / scale)
+        let side = expanded.width
+        let scale = frame.width / side
+        AlbumArtworkView(media: media, size: side, cornerRadius: corner / scale, notchTint: $tint)
             .scaleEffect(scale)
             .frame(width: frame.width, height: frame.height)
             .blur(radius: 10 * haze)

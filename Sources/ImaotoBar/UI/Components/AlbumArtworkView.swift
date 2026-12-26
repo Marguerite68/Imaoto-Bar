@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 
 struct CoverTurn {
     static let duration = 0.42
@@ -27,11 +28,11 @@ struct CoverTurn {
         guard trackID != media.id else { return }
         let initial = trackID == nil
         trackID = media.id
+        // Keep a turn already heading toward this album, even during rapid skips.
+        if sameAlbum { return }
         let visible = progress(at: now) < 0.5 ? outgoing : image
         finish()
-        image = visible
         let hasArtwork = media.artworkURL != nil
-        if sameAlbum && visible != nil && hasArtwork { return }
         image = nil
         guard !initial, !reduceMotion, visible != nil || hasArtwork else { return }
         outgoing = visible
@@ -70,11 +71,11 @@ struct CoverTurn {
     }
 }
 
-struct NotchArtworkView: View {
-    static let side: CGFloat = 100
+struct AlbumArtworkView: View {
     let media: MediaInfo
-    @Binding var tint: ArtworkTint
+    let size: CGFloat
     let cornerRadius: CGFloat
+    var notchTint: Binding<ArtworkTint>? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var turn = CoverTurn()
 
@@ -86,10 +87,10 @@ struct NotchArtworkView: View {
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     @ViewBuilder private func face(_ image: NSImage?) -> some View {
-        if let image {
-            ArtworkFace(image: image, size: Self.side)
-        } else {
+        if image == nil && notchTint != nil {
             Color(white: 0.33)
+        } else {
+            ArtworkFace(image: image, size: size)
         }
     }
 
@@ -105,13 +106,13 @@ struct NotchArtworkView: View {
                     face(turn.image).opacity(turn.opacity(at: time))
                 }
             }
-            .frame(width: Self.side, height: Self.side)
+            .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .compositingGroup()
             .rotation3DEffect(.degrees(CoverTurn.angle(progress)), axis: (0, 1, 0), perspective: 0.45)
             .blur(radius: 7 * sin(.pi * progress))
         }
-        .opacity(media.playbackState == .paused ? 0.58 : 1)
+        .opacity(notchTint != nil && media.playbackState == .paused ? 0.58 : 1)
         .animation(.easeInOut(duration: 0.22), value: media.playbackState)
         .accessibilityLabel(String(format: L10n.text(.artworkAccessibility), media.title))
         .task(id: turn.deadline) {
@@ -123,19 +124,72 @@ struct NotchArtworkView: View {
             guard !Task.isCancelled else { return }
             turn.begin(media, at: now, reduceMotion: reduceMotion)
             let request = turn.generation
+            // A missing URL on the same album need not replace a known cover.
+            if media.artworkURL == nil && turn.image != nil { return }
             guard let url = media.artworkURL, let image = await artworkThumbnail(url: url, maxSize: 512) else {
                 guard !Task.isCancelled, request == turn.generation else { return }
                 turn.resolve(nil, generation: request, at: now)
+                guard let notchTint else { return }
                 // Music can publish a track before its artwork URL arrives.
                 try? await Task.sleep(for: ArtworkTint.missingArtworkDelay)
                 guard !Task.isCancelled, request == turn.generation else { return }
-                tint = .neutral
+                notchTint.wrappedValue = .neutral
                 return
             }
             guard !Task.isCancelled, request == turn.generation else { return }
             turn.resolve(NSImage(cgImage: image, size: .zero), generation: request, at: now)
+            guard let notchTint else { return }
             let color = await ArtworkTintCache.shared.tint(for: image, trackID: media.id, url: url)
-            if !Task.isCancelled && request == turn.generation { tint = color }
+            if !Task.isCancelled && request == turn.generation { notchTint.wrappedValue = color }
         }
     }
+}
+
+private struct ArtworkFace: View {
+    let image: NSImage?
+    let size: CGFloat
+
+    var body: some View {
+        if let image {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .antialiased(true)
+                .scaledToFill()
+                .blur(radius: 0.25, opaque: false)
+                .scaleEffect(1.02)
+        } else {
+            artworkPlaceholder
+        }
+    }
+
+    private var artworkPlaceholder: some View {
+        ZStack {
+            Color(nsColor: .darkGray)
+            Image(systemName: "music.note")
+                .font(.system(size: min(31, size * 0.5), weight: .medium))
+                .foregroundStyle(Color(nsColor: .lightGray))
+        }
+    }
+}
+
+func artworkThumbnail(url: URL, maxSize: Int) async -> CGImage? {
+    let data: Data?
+    if url.isFileURL {
+        data = nil
+    } else {
+        data = try? await URLSession.shared.data(from: url).0
+        guard !Task.isCancelled, data != nil else { return nil }
+    }
+    return await Task.detached(priority: .utility) { () -> CGImage? in
+        let source = data.map { CGImageSourceCreateWithData($0 as CFData, nil) }
+            ?? CGImageSourceCreateWithURL(url as CFURL, nil)
+        guard let source else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxSize,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }.value
 }

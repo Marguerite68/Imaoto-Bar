@@ -225,7 +225,7 @@ struct MenuBarSizingHarness {
               DetailsPanelLayout.artworkSize(recognitionEnabled: true) > 84,
               DetailsPanelLayout.height(recognitionEnabled: true)
                 == DetailsPanelLayout.artworkSize(recognitionEnabled: true)
-                    + DetailsPanelLayout.padding(recognitionEnabled: true) * 2 else {
+                    + DetailsPanelLayout.padding * 2 else {
             fputs("FAIL: quality detail layout does not use equal outer spacing\n", stderr)
             exit(1)
         }
@@ -250,6 +250,11 @@ struct MenuBarSizingHarness {
             let short = DetailsPanelLayout.contentSize(for: shortDetailsMedia, recognitionEnabled: recognition)
             let long = DetailsPanelLayout.contentSize(for: longDetailsMedia, recognitionEnabled: recognition)
             precondition(short == long && short.width == 420)
+            let radius = DetailsPanelLayout.artworkRadius(recognitionEnabled: recognition)
+            precondition(abs(radius - (recognition ? 11.2 : 8.4)) < 0.001)
+            let inset = DetailsPanelLayout.padding
+            precondition(inset == 20 && short.height == (recognition ? 152 : 124))
+            precondition(DetailsPanelLayout.panelRadius(for: short) == radius + inset)
         }
 
         let suite = "ScrollTest-" + UUID().uuidString

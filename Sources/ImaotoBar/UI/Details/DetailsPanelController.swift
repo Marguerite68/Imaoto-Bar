@@ -39,7 +39,7 @@ final class DetailsPanelController: NSObject {
         materialView.blendingMode = .behindWindow
         materialView.state = .active
         materialView.wantsLayer = true
-        materialView.layer?.cornerRadius = 14
+        materialView.layer?.cornerRadius = DetailsPanelLayout.panelRadius(for: contentSize)
         materialView.layer?.cornerCurve = .continuous
         materialView.layer?.masksToBounds = true
 
@@ -92,6 +92,7 @@ final class DetailsPanelController: NSObject {
         guard contentSize != size else { return }
         let previousSize = contentSize
         contentSize = size
+        panel.contentView?.layer?.cornerRadius = DetailsPanelLayout.panelRadius(for: size)
         var frame = panel.frame
         frame.origin.x -= (size.width - previousSize.width) / 2
         frame.origin.y -= size.height - previousSize.height

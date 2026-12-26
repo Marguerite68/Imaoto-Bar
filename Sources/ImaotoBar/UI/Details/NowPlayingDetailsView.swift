@@ -16,12 +16,12 @@ struct NowPlayingDetailsView: View {
 
     var body: some View {
         if let mediaInfo = manager.mediaInfo {
+            let recognition = settings.audioQualityRecognitionEnabled
             HStack(alignment: .center, spacing: DetailsPanelLayout.metadataArtworkSpacing) {
                 AlbumArtworkView(
-                    mediaInfo: mediaInfo,
-                    size: DetailsPanelLayout.artworkSize(
-                        recognitionEnabled: settings.audioQualityRecognitionEnabled
-                    )
+                    media: mediaInfo,
+                    size: DetailsPanelLayout.artworkSize(recognitionEnabled: recognition),
+                    cornerRadius: DetailsPanelLayout.artworkRadius(recognitionEnabled: recognition)
                 )
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -36,23 +36,17 @@ struct NowPlayingDetailsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    if settings.audioQualityRecognitionEnabled {
+                    if recognition {
                         QualityDetailsRow(state: qualityState, language: settings.language)
                             .frame(height: 22)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(
-                DetailsPanelLayout.padding(
-                    recognitionEnabled: settings.audioQualityRecognitionEnabled
-                )
-            )
+            .padding(DetailsPanelLayout.padding)
             .frame(
                 width: DetailsPanelLayout.mediaWidth,
-                height: DetailsPanelLayout.height(
-                    recognitionEnabled: settings.audioQualityRecognitionEnabled
-                ),
+                height: DetailsPanelLayout.height(recognitionEnabled: recognition),
                 alignment: .topLeading
             )
         } else {

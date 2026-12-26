@@ -7,6 +7,7 @@ struct TrackHeading: View {
     let inNotch: Bool
     let active: Bool
     let speed: Double
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -47,7 +48,8 @@ struct TrackHeading: View {
                 .frame(height: inNotch ? 22 : 16)
             artist.row(distance: plan.artistDistance, offset: plan.offset(distance: plan.artistDistance, elapsed: elapsed))
                 .frame(height: inNotch ? 18 : 16)
-                .foregroundStyle(inNotch ? AnyShapeStyle(.white.opacity(0.86)) : AnyShapeStyle(.secondary))
+                // A masked secondary style loses the popover's vibrancy and becomes mid-gray.
+                .foregroundStyle(inNotch || colorScheme == .dark ? Color.white.opacity(0.86) : Color.black.opacity(0.72))
         }
     }
 }
