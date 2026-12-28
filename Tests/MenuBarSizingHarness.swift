@@ -269,17 +269,34 @@ struct MenuBarSizingHarness {
         let faster = TrackScrollPlan(titleWidth: 328, artistWidth: 238, viewport: 200, speed: restored.immersiveScrollingSpeed)
         precondition(faster.offset(distance: faster.artistDistance, elapsed: 2) == 104)
         let pair = TrackScrollPlan(titleWidth: 328, artistWidth: 238, viewport: 200)
-        precondition(pair.duration == 12.4 && TrackScrollPlan.hold == 2)
+        precondition(pair.duration == 12.8 && TrackScrollPlan.hold == 2)
         for distance in [pair.titleDistance, pair.artistDistance] {
             precondition(pair.offset(distance: distance, elapsed: 2) == 60)
             precondition(pair.offset(distance: distance, elapsed: pair.duration) == distance)
         }
         precondition(pair.offset(distance: pair.artistDistance, elapsed: 10) == 270)
         precondition(pair.offset(distance: pair.titleDistance, elapsed: 10) == 300)
-        precondition(pair.offset(distance: pair.titleDistance, elapsed: 12) == 357)
-        let solo = TrackScrollPlan(titleWidth: 200, artistWidth: 328, viewport: 200)
-        precondition(solo.offset(distance: solo.titleDistance, elapsed: 8) == 0)
-        precondition(solo.offset(distance: solo.artistDistance, elapsed: 12) == 357)
+        precondition(pair.offset(distance: pair.titleDistance, elapsed: 11.5) < 345)
+        precondition(abs(pair.offset(distance: pair.titleDistance, elapsed: 12) - 355.5) < 0.001)
+        var previousOffset: CGFloat = 336
+        var previousStep: CGFloat = 0.25
+        for frame in 1...192 {
+            let offset = pair.offset(distance: pair.titleDistance, elapsed: 11.2 + Double(frame) / 120)
+            let step = offset - previousOffset
+            precondition(step >= 0 && step <= previousStep + 1e-9)
+            previousOffset = offset
+            previousStep = step
+        }
+        for solo in [
+            TrackScrollPlan(titleWidth: 200, artistWidth: 328, viewport: 200),
+            TrackScrollPlan(titleWidth: 328, artistWidth: 180, viewport: 200)
+        ] {
+            precondition(solo.duration == 12)
+            for distance in [solo.titleDistance, solo.artistDistance] {
+                precondition(solo.offset(distance: distance, elapsed: 11.9) == (distance == 0 ? 0 : 357))
+                precondition(solo.offset(distance: distance, elapsed: 12) == distance)
+            }
+        }
         precondition(TrackScrollPlan(titleWidth: 90, artistWidth: 80, viewport: 200).duration == 0)
         print("PASS: synchronized laps, waiting, braking, static short lines and constant panel width")
 

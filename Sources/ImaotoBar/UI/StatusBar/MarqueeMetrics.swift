@@ -155,7 +155,6 @@ struct TrackScrollPlan: Hashable {
     static let hold: TimeInterval = 2
     static let gap: CGFloat = 32
     private let speed: CGFloat
-    private static let brakingTime: TimeInterval = 0.8
     let titleDistance: CGFloat
     let artistDistance: CGFloat
 
@@ -166,18 +165,24 @@ struct TrackScrollPlan: Hashable {
     }
 
     private var longest: CGFloat { max(titleDistance, artistDistance) }
+    private var brakingTime: TimeInterval {
+        guard titleDistance > 0, artistDistance > 0 else { return 0 }
+        return min(1.6, 2 * longest / speed)
+    }
+
     var duration: TimeInterval {
-        longest == 0 ? 0 : longest / speed + Self.brakingTime / 2
+        longest / speed + brakingTime / 2
     }
 
     func offset(distance: CGFloat, elapsed: TimeInterval) -> CGFloat {
         guard distance > 0, elapsed > 0 else { return 0 }
-        if distance < longest { return min(distance, elapsed * speed) }
-        // Constant deceleration covers half the distance of cruising at full speed.
-        let remaining = max(0, duration - elapsed)
-        if remaining < Self.brakingTime {
-            return distance - speed * remaining * remaining / (2 * Self.brakingTime)
+        guard elapsed < duration else { return distance }
+        let remaining = duration - elapsed
+        guard distance == longest, remaining < brakingTime else {
+            return min(distance, elapsed * speed)
         }
-        return elapsed * speed
+        // Integrate smoothstep velocity so acceleration is zero at both joins.
+        let t = remaining / brakingTime
+        return distance - speed * brakingTime * t * t * t * (1 - t / 2)
     }
 }

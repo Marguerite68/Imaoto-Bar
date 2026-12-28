@@ -15,6 +15,22 @@
 - 封面展开采用失焦过渡，频谱随封面取色，切歌时平滑变色。
 - 支持播放器优先级、开机自启，以及简体中文、繁体中文、英语和日语。
 
+<div align="center">
+  <table border="1" cellspacing="0" cellpadding="6">
+    <thead>
+      <tr><th>功能</th><th>Apple Music</th><th>Spotify</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>歌曲、歌手与专辑信息</td><td align="center">✅</td><td align="center">✅</td></tr>
+      <tr><td>专辑封面显示与切换动效</td><td align="center">✅</td><td align="center">✅</td></tr>
+      <tr><td>经典模式与沉浸模式</td><td align="center">✅</td><td align="center">✅</td></tr>
+      <tr><td>实时频谱与封面配色</td><td align="center">✅</td><td align="center">✅</td></tr>
+      <tr><td>收藏与取消收藏歌曲</td><td align="center">✅</td><td align="center">—</td></tr>
+      <tr><td>无损与杜比全景声音质识别</td><td align="center">✅</td><td align="center">—</td></tr>
+    </tbody>
+  </table>
+</div>
+
 ## 界面预览
 
 <p align="center">
