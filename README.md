@@ -1,7 +1,7 @@
 # ImaotoBar
 
 <p align="center">
-  <img src="./Resources/Assets/AppIcon.png" width="128" height="128" alt="ImaotoBar"/>
+  <img src="./Resources/Assets/AppIcon.png?v=0.2.3" width="128" height="128" alt="ImaotoBar"/>
 </p>
 
 一个原生macOS音乐信息工具，在菜单栏或屏幕刘海旁查看Apple Music与Spotify正在播放的歌曲。
