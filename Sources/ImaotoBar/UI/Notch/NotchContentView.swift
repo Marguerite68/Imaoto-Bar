@@ -69,7 +69,7 @@ struct NotchContentView: View {
 
                 NotchMetadata(manager: manager, active: visible && state.expanded,
                               speed: settings.immersiveScrollingSpeed, language: settings.language,
-                              media: media, recognitionEnabled: settings.audioQualityRecognitionEnabled,
+                              media: media, settings: settings,
                               quality: quality.quality, unavailableReason: quality.unavailableReason)
                     .frame(width: layout.metadata.width, height: layout.metadata.height, alignment: .leading)
                     .position(x: layout.metadata.midX, y: layout.metadata.midY)

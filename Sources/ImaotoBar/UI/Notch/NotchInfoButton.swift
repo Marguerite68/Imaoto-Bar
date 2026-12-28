@@ -6,10 +6,12 @@ import SwiftUI
 struct NotchInfoButton: NSViewRepresentable {
     let reason: AudioQualityUnavailableReason
     let language: AppLanguage
+    var hideUnsupportedDetails: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> Control { Control(frame: .zero) }
 
     func updateNSView(_ button: Control, context: Context) {
+        button.hideUnsupportedDetails = hideUnsupportedDetails
         button.reason = reason
         button.language = language
         button.setAccessibilityLabel(L10n.text(.whyNoQualityInfo, language: language))
@@ -26,10 +28,21 @@ struct NotchInfoButton: NSViewRepresentable {
             didSet {
                 if oldValue != language, popover.isShown, let reason {
                     (popover.contentViewController as? NSHostingController<QualityExplanationView>)?.rootView =
-                        QualityExplanationView(reason: reason, language: language)
+                        explanationView(reason)
                 }
             }
         }
+        var hideUnsupportedDetails: (() -> Void)?
+
+        private func explanationView(_ reason: AudioQualityUnavailableReason) -> QualityExplanationView {
+            QualityExplanationView(reason: reason, language: language, hideUnsupportedDetails: { [weak self] in
+                guard let self else { return }
+                let action = hideUnsupportedDetails
+                dismiss()
+                action?()
+            })
+        }
+
         var reason: AudioQualityUnavailableReason? {
             didSet { if oldValue != reason { dismiss() } }
         }
@@ -62,7 +75,7 @@ struct NotchInfoButton: NSViewRepresentable {
         @objc func toggleExplanation() {
             if popover.isShown { dismiss(); return }
             guard let reason, window != nil else { return }
-            popover.contentViewController = NSHostingController(rootView: QualityExplanationView(reason: reason, language: language))
+            popover.contentViewController = NSHostingController(rootView: explanationView(reason))
             popover.show(relativeTo: bounds, of: self, preferredEdge: .minY)
         }
 

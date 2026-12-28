@@ -9,4 +9,4 @@ done < <(find Sources/ImaotoBar -name '*.swift' ! -path '*/App/*' -print0)
 swiftc -parse-as-library -target "$(uname -m)-apple-macosx14.2" \
     -vfsoverlay Resources/SwiftToolchainOverlay.yaml -module-cache-path .build/module-cache-vfs \
     "${sources[@]}" Tests/NotchHarness.swift -o .build/notch-test/test
-.build/notch-test/test
+.build/notch-test/test "$@"

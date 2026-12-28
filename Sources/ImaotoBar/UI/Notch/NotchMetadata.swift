@@ -6,7 +6,9 @@ struct NotchMetadata: View {
     let speed: Double
     let language: AppLanguage
     let media: MediaInfo
-    let recognitionEnabled: Bool
+    @ObservedObject var settings: AppSettings
+
+    private var recognitionEnabled: Bool { settings.showsQualityDetails(for: media.application) }
     let quality: VerifiedAudioQuality?
     let unavailableReason: AudioQualityUnavailableReason
 
@@ -31,7 +33,9 @@ struct NotchMetadata: View {
                 .foregroundStyle(.secondary)
                 .padding(.top, 3)
             if recognitionEnabled {
-                QualityDetailsRow(state: qualityState, inNotch: true, language: language)
+                QualityDetailsRow(state: qualityState, inNotch: true, language: language, hideUnsupportedDetails: {
+                    settings.hideUnsupportedQualityDetails = true
+                })
                     .frame(height: 22)
             }
         }

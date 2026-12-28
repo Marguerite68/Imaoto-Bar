@@ -8,15 +8,15 @@ struct NowPlayingDetailsView: View {
 
     private var qualityState: AudioQualityDetailsState {
         AudioQualityDetailsState(
-            recognitionEnabled: settings.audioQualityRecognitionEnabled,
-            quality: audioQualityManager.quality,
-            unavailableReason: audioQualityManager.unavailableReason
+            recognitionEnabled: settings.showsQualityDetails(for: manager.mediaInfo?.application),
+            quality: manager.mediaInfo?.application == .appleMusic ? audioQualityManager.quality : nil,
+            unavailableReason: manager.mediaInfo?.application == .appleMusic ? audioQualityManager.unavailableReason : .unsupportedSource
         )
     }
 
     var body: some View {
         if let mediaInfo = manager.mediaInfo {
-            let recognition = settings.audioQualityRecognitionEnabled
+            let recognition = settings.showsQualityDetails(for: mediaInfo.application)
             HStack(alignment: .center, spacing: DetailsPanelLayout.metadataArtworkSpacing) {
                 AlbumArtworkView(
                     media: mediaInfo,
@@ -37,7 +37,9 @@ struct NowPlayingDetailsView: View {
                         .foregroundStyle(.secondary)
 
                     if recognition {
-                        QualityDetailsRow(state: qualityState, language: settings.language)
+                        QualityDetailsRow(state: qualityState, language: settings.language, hideUnsupportedDetails: {
+                            settings.hideUnsupportedQualityDetails = true
+                        })
                             .frame(height: 22)
                     }
                 }
@@ -65,6 +67,7 @@ struct QualityDetailsRow: View {
     let state: AudioQualityDetailsState
     var inNotch = false
     var language: AppLanguage = .current
+    var hideUnsupportedDetails: (() -> Void)? = nil
     @State private var showsQualityExplanation = false
 
     var body: some View {
@@ -95,7 +98,7 @@ struct QualityDetailsRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if inNotch {
-                    NotchInfoButton(reason: reason, language: language)
+                    NotchInfoButton(reason: reason, language: language, hideUnsupportedDetails: hideUnsupportedDetails)
                         .frame(width: 24, height: 22)
                 } else {
                     explanationButton(reason)
@@ -115,7 +118,10 @@ struct QualityDetailsRow: View {
         .foregroundStyle(.secondary)
         .accessibilityLabel(L10n.text(.whyNoQualityInfo, language: language))
         .popover(isPresented: $showsQualityExplanation, arrowEdge: .bottom) {
-            QualityExplanationView(reason: reason, language: language)
+            QualityExplanationView(reason: reason, language: language, hideUnsupportedDetails: {
+                showsQualityExplanation = false
+                hideUnsupportedDetails?()
+            })
         }
     }
 }
@@ -178,6 +184,7 @@ struct QualityBadgeView: View {
 struct QualityExplanationView: View {
     let reason: AudioQualityUnavailableReason
     var language: AppLanguage = .current
+    var hideUnsupportedDetails: (() -> Void)? = nil
 
     private var title: String {
         reason == .noPlaybackEvidence ? L10n.text(.qualityInfoTitle, language: language) : L10n.text(.whyNoQualityInfo, language: language)
@@ -191,6 +198,9 @@ struct QualityExplanationView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if reason == .unsupportedSource, let hideUnsupportedDetails {
+                Button(L10n.text(.doNotShowAgain, language: language), action: hideUnsupportedDetails)
+            }
             if reason == .accessibilityPermissionRequired {
                 Button(L10n.text(.openSystemSettings, language: language)) {
                     AccessibilitySettingsOpener.open()

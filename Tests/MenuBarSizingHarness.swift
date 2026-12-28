@@ -213,6 +213,25 @@ struct MenuBarSizingHarness {
             exit(1)
         }
 
+        // Dismissing unsupported-source details must survive a restart without
+        // disabling detection or hiding any Apple Music quality state.
+        precondition(!defaultSettings.hideUnsupportedQualityDetails)
+        defaultSettings.audioQualityRecognitionEnabled = true
+        precondition(defaultSettings.showsQualityDetails(for: .spotify))
+        defaultSettings.hideUnsupportedQualityDetails = true
+        let dismissedSettings = AppSettings(defaults: isolatedDefaults)
+        precondition(dismissedSettings.audioQualityRecognitionEnabled)
+        precondition(!dismissedSettings.showsQualityDetails(for: .spotify))
+        precondition(dismissedSettings.showsQualityDetails(for: .appleMusic))
+        dismissedSettings.audioQualityRecognitionEnabled = false
+        precondition(!dismissedSettings.showsQualityDetails(for: .appleMusic))
+        dismissedSettings.audioQualityRecognitionEnabled = true
+        precondition(!dismissedSettings.showsQualityDetails(for: .spotify))
+        precondition(dismissedSettings.showsQualityDetails(for: .appleMusic))
+        for language in AppLanguage.allCases {
+            precondition(!L10n.text(.doNotShowAgain, language: language).isEmpty)
+        }
+
         guard AudioQualityDetailsState(
             recognitionEnabled: false,
             quality: nil,

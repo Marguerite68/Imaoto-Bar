@@ -290,7 +290,50 @@ struct NotchHarness {
         print("PASS: shared 2D artwork, dark hues, grayscale, contrast, centered crops and fallback")
     }
 
+    static func testQualityDismissal() {
+        let suite = "QualityDismissalTest-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.audioQualityRecognitionEnabled = true
+        let panel = NSPanel(contentRect: NSRect(x: 300, y: 300, width: 180, height: 80),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: QualityDetailsRow(state: .unavailable(.unsupportedSource),
+            inNotch: true, hideUnsupportedDetails: { settings.hideUnsupportedQualityDetails = true }))
+        host.frame = panel.contentView!.bounds
+        panel.contentView!.addSubview(host)
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil) }
+        func settle() { RunLoop.current.run(until: Date().addingTimeInterval(0.3)) }
+        func findButton(_ view: NSView) -> NotchInfoButton.Control? {
+            if let button = view as? NotchInfoButton.Control { return button }
+            return view.subviews.lazy.compactMap { findButton($0) }.first
+        }
+        settle()
+        guard let button = findButton(host) else { fatalError("missing unsupported-source explanation button") }
+        button.toggleExplanation()
+        settle()
+        precondition(button.popoverWindow?.isVisible == true)
+        button.language = .english
+        let explanation = button.popoverWindow?.contentViewController as? NSHostingController<QualityExplanationView>
+        precondition(explanation?.rootView.reason == .unsupportedSource && explanation?.rootView.language == .english)
+        guard let action = explanation?.rootView.hideUnsupportedDetails else { fatalError("missing hide action") }
+        action()
+        settle()
+        precondition(button.popoverWindow == nil)
+        precondition(settings.audioQualityRecognitionEnabled && settings.hideUnsupportedQualityDetails)
+        precondition(AppSettings(defaults: defaults).hideUnsupportedQualityDetails)
+        precondition(!settings.showsQualityDetails(for: .spotify) && settings.showsQualityDetails(for: .appleMusic))
+        print("PASS: quality explanation action closes the popover and persists dismissal while keeping detection enabled")
+    }
+
     static func main() {
+        if CommandLine.arguments.contains("--quality-dismissal-only") {
+            _ = NSApplication.shared
+            testQualityDismissal()
+            return
+        }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let screen = CGRect(x: -1470, y: 120, width: 1470, height: 956)
@@ -565,6 +608,23 @@ struct NotchHarness {
             precondition(panel.frame == layout.compactPanel)
             precondition(hasVisibleContent(in: rightWing), "pause indicator missing after collapse")
             precondition(!hits(0, 90) && !panel.isKeyWindow)
+            panel.setExpanded(true)
+            settle(0.65)
+            guard let hideButton = panel.infoButton else { fatalError("missing unsupported-source explanation") }
+            hideButton.toggleExplanation()
+            settle(0.3)
+            let hideHost = hideButton.popoverWindow?.contentViewController as? NSHostingController<QualityExplanationView>
+            guard let hideAction = hideHost?.rootView.hideUnsupportedDetails else { fatalError("missing hide action") }
+            hideAction()
+            settle(0.3)
+            precondition(hideButton.popoverWindow == nil && hideButton.window == nil)
+            precondition(settings.hideUnsupportedQualityDetails && settings.audioQualityRecognitionEnabled)
+            precondition(AppSettings(defaults: defaults).hideUnsupportedQualityDetails)
+            precondition(settings.showsQualityDetails(for: .appleMusic))
+            settings.hideUnsupportedQualityDetails = false
+            settle(0.2)
+            precondition(panel.infoButton?.window === panel)
+            print("PASS: unsupported-source dismissal closes the explanation and persists without disabling detection")
             panel.orderOut(nil)
         }
         precondition(released == nil)

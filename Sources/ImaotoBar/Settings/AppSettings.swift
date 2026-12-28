@@ -103,6 +103,7 @@ final class AppSettings: ObservableObject {
         static let immersiveScrollingSpeed = "immersiveScrollingSpeed"
         static let fontWeight = "fontWeight"
         static let audioQualityRecognitionEnabled = "audioQualityRecognitionEnabled"
+        static let hideUnsupportedQualityDetails = "hideUnsupportedQualityDetails"
         static let didRequestAudioQualityAccessibility = "didRequestAudioQualityAccessibility"
         static let mediaSourcePriority = "mediaSourcePriority"
         static let language = "appLanguage"
@@ -151,6 +152,14 @@ final class AppSettings: ObservableObject {
                 forKey: Key.audioQualityRecognitionEnabled
             )
         }
+    }
+
+    @Published var hideUnsupportedQualityDetails: Bool {
+        didSet { defaults.set(hideUnsupportedQualityDetails, forKey: Key.hideUnsupportedQualityDetails) }
+    }
+
+    func showsQualityDetails(for source: MediaSource?) -> Bool {
+        audioQualityRecognitionEnabled && !(hideUnsupportedQualityDetails && source != nil && source != .appleMusic)
     }
 
     @Published var mediaSourcePriority: [MediaSource] {
@@ -212,6 +221,7 @@ final class AppSettings: ObservableObject {
         audioQualityRecognitionEnabled = defaults.bool(
             forKey: Key.audioQualityRecognitionEnabled
         )
+        hideUnsupportedQualityDetails = defaults.bool(forKey: Key.hideUnsupportedQualityDetails)
         didRequestAudioQualityAccessibility = defaults.bool(
             forKey: Key.didRequestAudioQualityAccessibility
         )
@@ -245,6 +255,7 @@ final class AppSettings: ObservableObject {
         self.immersiveScrollingSpeed = immersiveScrollingSpeed
         self.fontWeight = fontWeight
         self.audioQualityRecognitionEnabled = audioQualityRecognitionEnabled
+        hideUnsupportedQualityDetails = false
         didRequestAudioQualityAccessibility = false
         self.mediaSourcePriority = mediaSourcePriority
         self.language = language

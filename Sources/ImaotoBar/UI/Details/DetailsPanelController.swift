@@ -24,7 +24,7 @@ final class DetailsPanelController: NSObject {
         self.audioQualityManager = audioQualityManager
         contentSize = DetailsPanelLayout.contentSize(
             for: manager.mediaInfo,
-            recognitionEnabled: settings.audioQualityRecognitionEnabled
+            recognitionEnabled: settings.showsQualityDetails(for: manager.mediaInfo?.application)
         )
         panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: contentSize),
@@ -71,15 +71,16 @@ final class DetailsPanelController: NSObject {
         hostingView.autoresizingMask = [.width, .height]
         materialView.addSubview(hostingView)
         self.hostingView = hostingView
-        sizeCancellable = Publishers.CombineLatest3(
+        sizeCancellable = Publishers.CombineLatest4(
             manager.$mediaInfo,
             settings.$audioQualityRecognitionEnabled,
-            settings.$language
+            settings.$language,
+            settings.$hideUnsupportedQualityDetails
         )
-        .map { mediaInfo, recognitionEnabled, _ in
+        .map { mediaInfo, recognitionEnabled, _, hideUnsupported in
             DetailsPanelLayout.contentSize(
                 for: mediaInfo,
-                recognitionEnabled: recognitionEnabled
+                recognitionEnabled: recognitionEnabled && !(hideUnsupported && mediaInfo?.application != .appleMusic)
             )
         }
         .removeDuplicates()
