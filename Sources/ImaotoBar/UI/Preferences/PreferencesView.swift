@@ -74,7 +74,42 @@ private enum PreferencesTab: CaseIterable, Identifiable {
 }
 
 private struct DisplayPreferencesView: View {
-    @State private var supportsImmersive = NotchLayout.current != nil
+    @State private var displays = ImmersiveDisplay.connected
+    @State private var previewID = ""
+
+    private var enabledDisplays: [ImmersiveDisplay] {
+        ImmersiveDisplay.enabled(displays, excluding: settings.disabledDisplays)
+    }
+
+    private var previewDisplay: ImmersiveDisplay? {
+        enabledDisplays.first { $0.id == previewID } ?? enabledDisplays.first
+    }
+
+    @ViewBuilder private var displayControls: some View {
+        if displays.count > 1 {
+            Section(L10n.text(.displays)) {
+                ForEach(displays) { display in
+                    let active = enabledDisplays.contains(display)
+                    Toggle(isOn: Binding(get: { active }, set: { value in
+                        settings.disabledDisplays = ImmersiveDisplay.updating(
+                            displays, disabled: settings.disabledDisplays, id: display.id, enabled: value)
+                    })) {
+                        VStack(alignment: .leading) {
+                            Text(display.name)
+                            Text(L10n.text(display.layout.transparent ? .transparentStyle : .notchStyle))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(active && enabledDisplays.count == 1)
+                }
+            }
+        }
+        if displays.contains(where: { $0.layout.transparent }) {
+            Section(L10n.text(.transparentStyle)) {
+                Toggle(L10n.text(.announceTrack), isOn: $settings.announceTrack)
+            }
+        }
+    }
     @EnvironmentObject private var spectrum: SpectrumSession
     @ObservedObject var settings: AppSettings
     @ObservedObject var manager: NowPlayingManager
@@ -128,7 +163,7 @@ private struct DisplayPreferencesView: View {
                     }
                     .buttonStyle(.bordered)
                     .fixedSize()
-                    .disabled(settings.presentationMode == .classic && !supportsImmersive)
+                    .disabled(settings.presentationMode == .classic && displays.isEmpty)
                 }
 
                 if let issue = spectrum.issue {
@@ -151,12 +186,22 @@ private struct DisplayPreferencesView: View {
                 }
             }
 
+            if settings.presentationMode == .immersive { displayControls }
+
             Section(L10n.text(.preview)) {
                 if settings.presentationMode == .immersive {
+                    if enabledDisplays.count > 1 {
+                        Picker(L10n.text(.display), selection: Binding(
+                            get: { previewDisplay?.id ?? "" }, set: { previewID = $0 }
+                        )) {
+                            ForEach(enabledDisplays) { display in Text(display.name).tag(display.id) }
+                        }
+                    }
                     ImmersivePreview(
                         manager: manager, sampleMedia: Self.previewMedia.replacingPlaybackState(with: .paused),
-                        settings: settings, quality: audioQualityManager, meter: spectrum.meter
-                    )
+                        settings: settings, quality: audioQualityManager, meter: spectrum.meter,
+                        displayLayout: previewDisplay?.layout
+                    ).id(previewDisplay?.id)
                     if mediaInfo == nil {
                         Text(L10n.text(.previewSample, language: settings.language))
                             .font(.caption)
@@ -165,7 +210,7 @@ private struct DisplayPreferencesView: View {
                 } else {
                     HStack(spacing: 6) {
                         ClassicPlaybackIconPreview(presentation: previewPresentation, spectrum: spectrum)
-                            .frame(width: MenuBarLayout.iconWidth, height: MenuBarLayout.iconWidth)
+                            .frame(width: ClassicPlaybackIcon.spectrumWidth, height: MenuBarLayout.iconWidth)
                             .accessibilityHidden(true)
                         if !previewPresentation.title.isEmpty {
                             MarqueeTextPreview(presentation: previewPresentation)
@@ -320,7 +365,7 @@ private struct DisplayPreferencesView: View {
         }
         .formStyle(.grouped)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
-            supportsImmersive = NotchLayout.current != nil
+            displays = ImmersiveDisplay.connected
         }
         .onAppear {
             clearMaximumCharactersFocus()

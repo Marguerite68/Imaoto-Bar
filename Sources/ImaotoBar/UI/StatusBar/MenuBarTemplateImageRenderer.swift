@@ -7,7 +7,8 @@ enum MenuBarTemplateImageRenderer {
         text: String,
         font: NSFont,
         height: CGFloat,
-        minimumWidth: CGFloat = 0
+        minimumWidth: CGFloat = 0,
+        maximumWidth: CGFloat? = nil
     ) -> NSImage {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
@@ -15,7 +16,7 @@ enum MenuBarTemplateImageRenderer {
         ]
         let measuredSize = (text as NSString).size(withAttributes: attributes)
         let imageSize = NSSize(
-            width: max(1, minimumWidth, ceil(measuredSize.width)),
+            width: min(maximumWidth ?? .greatestFiniteMagnitude, max(1, minimumWidth, ceil(measuredSize.width))),
             height: height
         )
         let image = NSImage(size: imageSize, flipped: true) { _ in
@@ -24,6 +25,21 @@ enum MenuBarTemplateImageRenderer {
                 y: floor((height - measuredSize.height) / 2)
             )
             (text as NSString).draw(at: origin, withAttributes: attributes)
+            // Fade only overflowing glyphs, preserving the template alpha used
+            // by AppKit to tint the text. Leave the rest of the capsule intact.
+            if measuredSize.width > imageSize.width,
+               let context = NSGraphicsContext.current?.cgContext,
+               let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceGray(),
+                                         colors: [NSColor(white: 0, alpha: 0).cgColor,
+                                                  NSColor(white: 0, alpha: 1).cgColor] as CFArray,
+                                         locations: [0, 1]) {
+                context.saveGState()
+                context.setBlendMode(.destinationOut)
+                context.drawLinearGradient(gradient,
+                    start: CGPoint(x: max(0, imageSize.width - 24), y: 0),
+                    end: CGPoint(x: imageSize.width, y: 0), options: [])
+                context.restoreGState()
+            }
             return true
         }
         image.isTemplate = true

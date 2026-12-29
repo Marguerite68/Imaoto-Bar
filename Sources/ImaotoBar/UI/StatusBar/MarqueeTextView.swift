@@ -167,6 +167,13 @@ final class MarqueeLayerView: NSView {
 
 @MainActor
 final class StatusItemContentView: NSView {
+    var onMenuAppearanceChange: (() -> Void)?
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        onMenuAppearanceChange?()
+    }
+
     func showFavoriteFeedback(_ symbol: String?) {
         iconView.showFavoriteFeedback(symbol)
     }
@@ -200,11 +207,15 @@ final class StatusItemContentView: NSView {
 
     override func layout() {
         super.layout()
-        let iconX = MenuBarLayout.horizontalPadding
+        // Borrow three points from the leading padding. Keep the existing
+        // title origin and status item length, even on a 1x display.
+        let width = ClassicPlaybackIcon.spectrumWidth
+        let iconX = min(MenuBarLayout.horizontalPadding + MenuBarLayout.iconWidth - width,
+                        floor((bounds.width - width) / 2))
         iconView.frame = CGRect(
             x: iconX,
             y: floor((bounds.height - MenuBarLayout.iconWidth) / 2),
-            width: MenuBarLayout.iconWidth,
+            width: width,
             height: MenuBarLayout.iconWidth
         )
         let badgeSpacing: CGFloat = qualityBadgeView.isHidden ? 0 : 5

@@ -36,6 +36,21 @@ struct NotchHarness {
         print("PASS: stereo ring wrap, stale frames, silence and five frequency bands")
     }
 
+    static func checkRoundBars(_ bars: CapsuleSpectrumHostView, spacing: CGFloat) {
+        precondition(bars.fixedRoundBars && bars.capsuleWidth == 3 && bars.capsuleSpacing == spacing)
+        let capsules = bars.layer!.sublayers!.first!.sublayers!
+        precondition(capsules.count == 5 && capsules.allSatisfy { $0.bounds.width == 3 })
+        for (i, bar) in capsules.enumerated() {
+            precondition(bar.frame.minX == CGFloat(i) * (3 + spacing))
+            let path = (bar.mask as! CAShapeLayer).path!
+            precondition(path.boundingBoxOfPath == bar.bounds)
+            for y in [CGFloat(0.1), bar.bounds.height - 0.1] {
+                precondition(!path.contains(CGPoint(x: 0.1, y: y)))
+                precondition(path.contains(CGPoint(x: bar.bounds.midX, y: y)))
+            }
+        }
+    }
+
     static func testSpectrumSession() {
         let events = NotificationCenter()
         var attempts: [pid_t] = []
@@ -56,7 +71,7 @@ struct NotchHarness {
         func settle(_ delay: TimeInterval = 0.12) {
             RunLoop.current.run(until: Date().addingTimeInterval(delay))
         }
-        let icon = ClassicPlaybackIcon(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
+        let icon = ClassicPlaybackIcon(frame: NSRect(x: 0, y: 0, width: ClassicPlaybackIcon.spectrumWidth, height: 16))
         let track = MediaInfo(id: "classic", title: "Classic", artist: "Test", album: "Test",
                               artworkURL: nil, application: .appleMusic, playbackState: .playing)
         let playing = StatusBarPresentation(mediaInfo: track, displayMode: .title)
@@ -67,6 +82,7 @@ struct NotchHarness {
         let bars = icon.subviews.compactMap { $0 as? CapsuleSpectrumHostView }.first!
         let symbol = icon.subviews.compactMap { $0 as? NSImageView }.first!
         precondition(bars.frame == icon.bounds && bars.capsuleCount == 5)
+        checkRoundBars(bars, spacing: 1)
         session.select(playing.spectrumSource)
         settle(0.4)
         precondition(bars.isHidden && !symbol.isHidden && symbol.image != nil)
@@ -199,6 +215,58 @@ struct NotchHarness {
         print("PASS: album matching, early and late artwork, placeholders, rapid skips, reduced motion and one early Music retry")
     }
 
+    static func testCapsule() {
+        let frame = CGRect(x: 0, y: 0, width: 1600, height: 900)
+        let long = String(repeating: "很长的歌名", count: 20)
+        let image = MenuBarTemplateImageRenderer.textImage(text: long, font: NotchLayout.titleFont,
+                                                          height: 17, maximumWidth: NotchLayout.maxTitleWidth)
+        precondition(image.isTemplate && image.size.width == NotchLayout.maxTitleWidth)
+        let fade = MenuBarTemplateImageRenderer.textImage(text: String(repeating: "█", count: 40),
+            font: NotchLayout.titleFont, height: 17, maximumWidth: NotchLayout.maxTitleWidth)
+        let pixels = NSBitmapImageRep(data: fade.tiffRepresentation!)!
+        func peakAlpha(_ distance: Int) -> CGFloat {
+            let scale = CGFloat(pixels.pixelsWide) / fade.size.width
+            let x = pixels.pixelsWide - max(1, Int(CGFloat(distance) * scale))
+            return (0..<pixels.pixelsHigh).map { pixels.colorAt(x: x, y: $0)!.alphaComponent }.max()!
+        }
+        precondition(peakAlpha(30) > 0.9 && (0.35...0.65).contains(peakAlpha(12)) && peakAlpha(1) < 0.1)
+        for height: CGFloat in [22, 24, 25, 32, 37] {
+            let layout = NotchLayout(transparentScreen: frame, menuHeight: height)!
+            let short = NotchLayout.titleWidth("Loyal")
+            precondition(layout.stripPanel(titleWidth: short).width < 120)
+            precondition(layout.stripPanel(titleWidth: NotchLayout.titleWidth(long)).width == 220)
+            for width in [0, short, NotchLayout.maxTitleWidth] {
+                let bounds = layout.stripPanel(titleWidth: width)
+                let cover = layout.compactCover(hovering: false, titleWidth: width)
+                precondition(cover.width == cover.height && cover.minY >= 2 && cover.maxY <= height - 2)
+                let shape = layout.capsulePath(expansion: 0, width: bounds.width, hover: 0)
+                for x in [cover.minX, cover.maxX] {
+                    for y in [cover.minY, cover.maxY] {
+                        precondition(shape.contains(CGPoint(x: x, y: y)))
+                    }
+                }
+                var previous = CGRect.zero
+                for step in 0...20 {
+                    let rect = layout.capsulePath(expansion: CGFloat(step) / 20, width: bounds.width,
+                                                  hover: 0).boundingBoxOfPath
+                    precondition(rect.midX == layout.panel.width / 2 && abs(rect.minY - (1 + (height - 1) * CGFloat(step) / 20)) < 0.001)
+                    precondition(rect.width >= previous.width && rect.height >= previous.height)
+                    previous = rect
+                }
+                precondition(previous.size == layout.expandedPanel.size)
+                precondition(layout.expandedPanel.maxY == frame.maxY - height)
+            }
+        }
+        let state = NotchState(present: true)
+        state.announce("Loyal")
+        precondition(state.titleWidth > 0)
+        state.expanded = true
+        state.announce("Ignored")
+        state.expanded = false
+        precondition(state.titleWidth == 0)
+        print("PASS: title-only capsule, bounded width, intact cover, continuous outline and dismissal")
+    }
+
     static func testTint() {
         let canvas = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256,
                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -328,6 +396,200 @@ struct NotchHarness {
         print("PASS: quality explanation action closes the popover and persists dismissal while keeping detection enabled")
     }
 
+    static func testDisplays(_ settings: AppSettings, defaults: UserDefaults, qualityValue: VerifiedAudioQuality) {
+        let frame = CGRect(x: -1600, y: -200, width: 1600, height: 900)
+        let layout = NotchLayout(transparentScreen: frame, menuHeight: 24)!
+        precondition(layout.compactPanel.midX == frame.midX && layout.compactPanel.maxY == frame.maxY)
+        precondition(layout.compactPanel.width < 65 && layout.compactPanel.height == 24)
+        precondition(layout.outline(expansion: 1).boundingBoxOfPath.minY == layout.compactHeight)
+        let a = ImmersiveDisplay(id: "a", name: "Screen", layout: layout)
+        let b = ImmersiveDisplay(id: "b", name: "Screen", layout: layout)
+        let disabled = ImmersiveDisplay.updating([a,b], disabled: [], id: a.id, enabled: false)
+        precondition(ImmersiveDisplay.enabled([a,b], excluding: disabled) == [b])
+        precondition(ImmersiveDisplay.enabled([a], excluding: disabled) == [a])
+        precondition(ImmersiveDisplay.updating([a,b], disabled: disabled, id: b.id, enabled: false) == disabled)
+        precondition(ImmersiveDisplay.enabled([b,a], excluding: ["a","b"]) == [b])
+        settings.disabledDisplays = disabled
+        settings.announceTrack = false
+        let restored = AppSettings(defaults: defaults)
+        precondition(restored.disabledDisplays == disabled && !restored.announceTrack)
+        settings.disabledDisplays = []
+        settings.announceTrack = true
+        print("PASS: display selection, fallback, persistence and offset transparent geometry")
+
+        guard let screen = NSScreen.screens.first else { return }
+        let provider = IdleProvider()
+        let manager = NowPlayingManager(provider: provider)
+        let quality = AudioQualityManager(mediaManager: manager, settings: settings,
+                                          provider: TestQualityProvider(quality: qualityValue))
+        func play(_ id: String) {
+            provider.onMediaChanged?(MediaInfo(id: id, title: id, artist: "Artist", album: nil,
+                                               application: .appleMusic, playbackState: .playing))
+        }
+        func wait(_ seconds: Double) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
+        var starts = 0
+        let spectrum = SpectrumSession(resolve: { _ in 123 }) { _, publish in
+            starts += 1
+            publish([0.1,0.2,0.7,0.2,0.1])
+            try await Task.sleep(for: .seconds(30))
+        }
+        play("one")
+        let strip = NotchLayout(transparentScreen: screen.frame.offsetBy(dx: 0, dy: -120), menuHeight: 24)!
+        let panel = NotchPanel(layout: strip, manager: manager, settings: settings,
+                               quality: quality, spectrum: spectrum, fullScreenCheck: { false })
+        let other = NotchPanel(layout: layout, manager: manager, settings: settings,
+                               quality: quality, spectrum: spectrum, fullScreenCheck: { false })
+        panel.present()
+        other.present()
+        wait(0.6)
+        precondition(starts == 1 && panel.frame.width == strip.compactPanel.width)
+        @MainActor func findSpectrum(_ view: NSView) -> CapsuleSpectrumHostView? {
+            if let bars = view as? CapsuleSpectrumHostView { return bars }
+            for child in view.subviews {
+                if let bars = findSpectrum(child) { return bars }
+            }
+            return nil
+        }
+        guard let bars = findSpectrum(panel.contentView!) else { fatalError("Missing transparent spectrum") }
+        precondition(!panel.hasShadow && bars.layer?.shadowOpacity == 0, "Transparent spectrum must be shadow-free")
+        checkRoundBars(bars, spacing: 2)
+        other.setExpanded(true)
+        wait(0.1)
+        precondition(spectrum.meter.levels[2] == 0.7)
+        other.detach()
+        panel.appearance = NSAppearance(named: .aqua)
+        play("two")
+        wait(0.9)
+        @MainActor func checkForeground(dark: Bool) {
+            let view = panel.contentView!
+            let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+            view.cacheDisplay(in: view.bounds, to: image)
+            let scale = CGFloat(image.pixelsWide) / view.bounds.width
+            let center = image.pixelsWide / 2
+            precondition(image.colorAt(x: center, y: Int(scale * 2))!.alphaComponent == 0)
+            func foreground(_ range: Range<Int>) -> CGFloat {
+                var best: CGFloat = 0
+                var value: CGFloat = 0
+                for x in range {
+                    for y in 0..<image.pixelsHigh {
+                        let color = image.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+                        if color.alphaComponent > best {
+                            best = color.alphaComponent
+                            value = color.greenComponent
+                        }
+                    }
+                }
+                precondition(best > 0.5)
+                return value
+            }
+            let radius = Int(scale * 10)
+            let text = foreground((center - radius)..<(center + radius))
+            let bars = foreground((image.pixelsWide - Int(scale * 30))..<image.pixelsWide)
+            precondition((text > 0.5) == dark && (bars > 0.5) == dark)
+        }
+        checkForeground(dark: false)
+        panel.appearance = NSAppearance(named: .darkAqua)
+        wait(0.65)
+        checkForeground(dark: true)
+        print("PASS: transparent menu area, light and dark title and spectrum")
+        precondition(panel.frame.width == strip.stripPanel(titleWidth: NotchLayout.titleWidth("two")).width)
+        play("Loyal")
+        wait(2.8)
+        precondition(panel.frame.width == strip.stripPanel(titleWidth: NotchLayout.titleWidth("Loyal")).width)
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            wait(1.0)
+        } else {
+            // Only the title crosses the centre four points, even when fully closed.
+            @MainActor func titleAlpha() -> CGFloat {
+                let view = panel.contentView!
+                let rect = CGRect(x: view.bounds.midX - 2, y: 0, width: 4, height: view.bounds.height)
+                let image = view.bitmapImageRepForCachingDisplay(in: rect)!
+                view.cacheDisplay(in: rect, to: image)
+                var sum: CGFloat = 0
+                for x in 0..<image.pixelsWide {
+                    for y in 0..<image.pixelsHigh {
+                        sum += image.colorAt(x: x, y: y)!.alphaComponent
+                    }
+                }
+                return sum
+            }
+            let full = titleAlpha()
+            var partial = false
+            for _ in 0..<25 {
+                wait(0.04)
+                let alpha = titleAlpha()
+                if alpha > full * 0.02 && alpha < full * 0.95 { partial = true }
+            }
+            precondition(full > 0 && partial && titleAlpha() == 0, "Title must fade before disappearing")
+            print("PASS: timed title dismissal renders intermediate opacity before closing")
+        }
+        precondition(panel.frame.width == strip.compactPanel.width)
+        play(String(repeating: "Long title ", count: 10))
+        wait(0.6)
+        precondition(panel.frame.width == 220)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            // Reverse direction before the long-to-short transition completes.
+            // The spectrum must follow the latest title without continuing inward.
+            @MainActor func spectrumEdge() -> CGFloat {
+                let view = panel.contentView!
+                let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+                view.cacheDisplay(in: view.bounds, to: image)
+                let scale = CGFloat(image.pixelsWide) / view.bounds.width
+                for x in (image.pixelsWide / 2..<image.pixelsWide).reversed() {
+                    if image.colorAt(x: x, y: image.pixelsHigh / 2)!.alphaComponent > 0.25 {
+                        return CGFloat(x + 1) / scale - view.bounds.midX
+                    }
+                }
+                preconditionFailure("missing spectrum during rapid track change")
+            }
+            let target = NotchLayout.maxStripWidth / 2 - 7
+            let first = spectrumEdge()
+            wait(0.08)
+            let second = spectrumEdge()
+            precondition(abs(first - target) <= 2 && abs(second - target) <= 2,
+                         "first reveal after dismissal: \(first), \(second), expected \(target)")
+            for delay in [0.15, 0.08] {
+                play("A")
+                wait(delay)
+                let start = spectrumEdge()
+                play(String(repeating: "Another long title ", count: 8))
+                var samples = [start]
+                for _ in 0..<15 {
+                    wait(0.04)
+                    samples.append(spectrumEdge())
+                }
+                precondition(start < target && samples.min()! >= start - 4 && abs(samples.last! - target) <= 2,
+                             "expected \(target) after reversal, got \(samples)")
+            }
+            for title in ["Short", "A much longer title", "B", "Medium length", "C", "Latest"] {
+                play(title)
+                wait(0.1)
+            }
+            wait(0.65)
+            let latest = strip.stripPanel(titleWidth: NotchLayout.titleWidth("Latest"))
+            precondition(panel.frame == latest && abs(spectrumEdge() - (latest.width / 2 - 7)) <= 2)
+            print("PASS: interrupted title animation follows newest width")
+        }
+        panel.setExpanded(true)
+        wait(0.6)
+        precondition(panel.frame == strip.expandedPanel && spectrum.meter.levels[2] == 0)
+        let canvas = panel.contentView!.subviews[0]
+        precondition(abs(canvas.frame.maxY - panel.contentView!.bounds.maxY - strip.compactHeight) < 0.01,
+                     "unexpected canvas offset \(canvas.frame)")
+        play("during details")
+        wait(0.1)
+        panel.setExpanded(false)
+        wait(0.7)
+        precondition(panel.frame.width == strip.compactPanel.width)
+        settings.announceTrack = false
+        play("disabled")
+        wait(0.6)
+        precondition(panel.frame.width == strip.compactPanel.width)
+        settings.announceTrack = true
+        panel.detach()
+        print("PASS: shared capture, consecutive track changes, transparent panel expansion and trimming")
+    }
+
     static func main() {
         if CommandLine.arguments.contains("--quality-dismissal-only") {
             _ = NSApplication.shared
@@ -426,6 +688,7 @@ struct NotchHarness {
         }
         testCoverTurn()
         testTint()
+        testCapsule()
         testSpectrum()
         testSpectrumSession()
         let suite = "NotchTest-" + UUID().uuidString
@@ -436,6 +699,7 @@ struct NotchHarness {
         settings.presentationMode = .immersive
         precondition(AppSettings(defaults: defaults).presentationMode == .immersive)
         print("PASS: notch geometry, fallback and preference persistence")
+        testDisplays(settings, defaults: defaults, qualityValue: hires)
         guard let layout = NotchLayout.current else {
             print("SKIP: no physical notch")
             return
@@ -644,9 +908,40 @@ struct NotchHarness {
             provider.onMediaChanged?(track)
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
             precondition(starts == 1, "first playing event must start spectrum without a second notification")
+            let connected = ImmersiveDisplay.connected
+            if connected.count > 1 {
+                @MainActor func visiblePanels() -> [NotchPanel] {
+                    app.windows.compactMap { $0 as? NotchPanel }.filter { $0.isVisible }
+                }
+                for display in connected {
+                    guard let panel = visiblePanels().first(where: { $0.layout == display.layout }) else {
+                        preconditionFailure("Missing display panel")
+                    }
+                    precondition(panel.frame.midX == display.layout.panel.midX &&
+                                 panel.frame.maxY == display.layout.panel.maxY, "panel must stay at the screen top")
+                    if display.layout.transparent {
+                        let item = NSStatusBar.system.statusItem(withLength: 0)
+                        let modes: [NSAppearance.Name] = [.aqua, .darkAqua]
+                        precondition(panel.effectiveAppearance.bestMatch(from: modes) ==
+                                     item.button?.effectiveAppearance.bestMatch(from: modes))
+                        NSStatusBar.system.removeStatusItem(item)
+                    }
+                    let hit = NSPoint(x: display.layout.camera.minX - 15, y: display.layout.camera.midY)
+                    precondition(NSWindow.windowNumber(at: hit, belowWindowWithWindowNumber: 0) == panel.windowNumber)
+                }
+                settings.disabledDisplays = [connected[0].id]
+                RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+                precondition(visiblePanels().count == connected.count - 1)
+                precondition(visiblePanels().allSatisfy { $0.layout != connected[0].layout })
+                precondition(starts == 1 && startup.meter.levels[2] == 0.7)
+                settings.disabledDisplays = []
+                RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+                precondition(visiblePanels().count == connected.count && starts == 1)
+                print("PASS: live display placement, hit testing and independent toggles on \(connected.count) screens")
+            }
             for _ in 0..<3 {
                 let panels = app.windows.compactMap { $0 as? NotchPanel }.filter { $0.isVisible }
-                precondition(panels.count == 1)
+                precondition(panels.count == ImmersiveDisplay.connected.count)
                 panels[0].setExpanded(true)
                 let menu = controller.makeContextMenu()
                 precondition(menu.items[0].title == L10n.text(.classic) && menu.items[1].title == L10n.text(.immersive))
@@ -667,7 +962,7 @@ struct NotchHarness {
             precondition(!app.windows.contains { $0 is NotchPanel && $0.isVisible })
             provider.onMediaChanged?(track)
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-            precondition(app.windows.filter { $0 is NotchPanel && $0.isVisible }.count == 1)
+            precondition(app.windows.filter { $0 is NotchPanel && $0.isVisible }.count == ImmersiveDisplay.connected.count)
             provider.onMediaChanged?(track.replacingPlaybackState(with: .stopped))
             RunLoop.current.run(until: Date().addingTimeInterval(0.55))
             precondition(!app.windows.contains { $0 is NotchPanel && $0.isVisible })

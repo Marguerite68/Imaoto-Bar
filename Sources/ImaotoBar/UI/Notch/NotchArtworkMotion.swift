@@ -3,24 +3,29 @@ import SwiftUI
 struct NotchArtworkMotion: View, Animatable {
     let media: MediaInfo
     @Binding var tint: ArtworkTint
-    let compact: CGRect
+    var compact: CGRect
     let expanded: CGRect
     var progress: CGFloat
     let reduceMotion: Bool
+    var fitArtwork = false
 
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { .init(progress, compact.origin.x) }
+        set {
+            progress = newValue.first
+            compact.origin.x = newValue.second
+        }
     }
 
     var body: some View {
         let frame = Self.frame(compact: compact, expanded: expanded, progress: progress)
         let haze = reduceMotion ? 0 : Self.haze(progress)
-        let corner = 4 + 6 * min(1, max(0, progress))
+        let smallRadius: CGFloat = fitArtwork ? 3 : 4
+        let corner = smallRadius + (10 - smallRadius) * min(1, max(0, progress))
         // Convert the displayed radius back to the unscaled face before projection.
         let side = expanded.width
         let scale = frame.width / side
-        AlbumArtworkView(media: media, size: side, cornerRadius: corner / scale, notchTint: $tint)
+        AlbumArtworkView(media: media, size: side, cornerRadius: corner / scale, notchTint: $tint, fitArtwork: fitArtwork)
             .scaleEffect(scale)
             .frame(width: frame.width, height: frame.height)
             .blur(radius: 10 * haze)

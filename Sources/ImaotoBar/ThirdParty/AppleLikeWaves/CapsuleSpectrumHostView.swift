@@ -9,6 +9,7 @@ import QuartzCore
 public final class CapsuleSpectrumHostView: NSView {
     public let capsuleCount: Int
     public var capsuleWidth: CGFloat = 4.0 { didSet { refreshGeometry() } }
+    public var fixedRoundBars = false { didSet { refreshGeometry() } }
     public var capsuleSpacing: CGFloat = 3.0 { didSet { refreshGeometry() } }
     public private(set) var texture: CGImage?
 
@@ -186,7 +187,8 @@ public final class CapsuleSpectrumHostView: NSView {
             bounds: bounds,
             count: capsuleCount,
             capsuleWidth: capsuleWidth,
-            capsuleSpacing: capsuleSpacing
+            capsuleSpacing: capsuleSpacing,
+            widthExpansion: fixedRoundBars ? 0 : 0.145
         )
         metrics = m
         rootLayer.frame = bounds
@@ -203,8 +205,16 @@ public final class CapsuleSpectrumHostView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for i in 0..<capsuleCount {
-            let f = m.frame(for: i, normalizedHeight: CGFloat(positions[i]))
+            var f = m.frame(for: i, normalizedHeight: CGFloat(positions[i]))
             let layer = capsuleLayers[i]
+            if fixedRoundBars {
+                // Snap both edges to the device grid. Subpixel heights on a
+                // 1x display can otherwise flatten one cap more than the other.
+                let scale = layer.contentsScale
+                let height = max(f.width, (f.height * scale).rounded() / scale)
+                f.origin.y = ((m.centerY - height / 2) * scale).rounded() / scale
+                f.size.height = height
+            }
             let center = CGPoint(x: f.midX, y: f.midY)
             if layer.position != center { layer.position = center }
             // Sample the fixed field in spectrum coordinates, never stretch it with the bar.
@@ -214,7 +224,22 @@ public final class CapsuleSpectrumHostView: NSView {
                                             width: f.width / width, height: height)
             }
             layer.bounds = CGRect(x: 0, y: 0, width: f.width, height: f.height)
-            layer.cornerRadius = f.width * 0.5
+            if fixedRoundBars {
+                // Clip the texture and every crossfade overlay with one capsule.
+                let mask = layer.mask as? CAShapeLayer ?? CAShapeLayer()
+                if mask.frame != layer.bounds || mask.path == nil {
+                    mask.contentsScale = layer.contentsScale
+                    mask.frame = layer.bounds
+                    let radius = f.width / 2
+                    mask.path = CGPath(roundedRect: layer.bounds, cornerWidth: radius,
+                                       cornerHeight: radius, transform: nil)
+                }
+                if layer.mask == nil { layer.mask = mask }
+                layer.cornerRadius = 0
+            } else {
+                if layer.mask != nil { layer.mask = nil }
+                layer.cornerRadius = f.width * 0.5
+            }
             if let overlays = layer.sublayers {
                 for overlay in overlays {
                     overlay.frame = layer.bounds

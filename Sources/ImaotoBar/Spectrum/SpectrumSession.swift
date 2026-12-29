@@ -61,6 +61,13 @@ final class SpectrumSession: ObservableObject {
         restart()
     }
 
+    private var panelSources: [UUID: MediaSource] = [:]
+
+    func request(_ next: MediaSource?, forPanel id: UUID) {
+        panelSources[id] = next
+        select(next ?? panelSources.values.first)
+    }
+
     func select(_ next: MediaSource?) {
         guard source != next else { return }
         source = next
@@ -114,6 +121,7 @@ final class SpectrumSession: ObservableObject {
     }
 
     func stop() async {
+        panelSources.removeAll()
         select(nil)
         await work?.value
     }

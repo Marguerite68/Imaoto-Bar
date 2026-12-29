@@ -14,7 +14,8 @@ final class StatusBarController: NSObject, ObservableObject {
     private var preferencesWindowController: PreferencesWindowController?
     private let spectrum: SpectrumSession
     private var diagnostics: NotchDiagnostics?
-    private var notch: NotchPanel?
+    private var panels: [String: NotchPanel] = [:]
+    private var presenting: Bool { panels.values.contains { $0.isPresenting } }
     private var favoriteObserver: AnyCancellable?
     private var modeObserver: AnyCancellable?
     private var lastPresentation: StatusBarPresentation?
@@ -41,12 +42,18 @@ final class StatusBarController: NSObject, ObservableObject {
 
         diagnostics = NotchDiagnostics(manager: manager, spectrum: spectrum)
         configureStatusButton()
+        statusItemContentView.onMenuAppearanceChange = { [weak self] in
+            guard let self else { return }
+            for panel in self.panels.values where panel.layout.transparent {
+                panel.appearance = self.menuAppearance
+            }
+        }
         favoriteObserver = manager.$favoriteFeedback.sink { [weak self] symbol in
             self?.statusItemContentView.showFavoriteFeedback(symbol)
         }
         observePresentationChanges()
         modeObserver = settings.$presentationMode
-            .combineLatest(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .combineLatest(settings.$disabledDisplays, NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
                 .map { _ in () }.prepend(()))
             // @Published emits before storage changes. Constructing a new panel inside
             // that callback would give its spectrum subscriber the previous track.
@@ -54,7 +61,7 @@ final class StatusBarController: NSObject, ObservableObject {
                 media?.playbackState == .playing || media?.playbackState == .paused
             }.removeDuplicates().receive(on: DispatchQueue.main))
             .sink { [weak self] selection, active in
-                self?.switchPresentation(to: active ? selection.0 : .classic)
+                self?.switchPresentation(to: active ? selection.0 : .classic, disabled: selection.1)
             }
     }
 
@@ -62,27 +69,41 @@ final class StatusBarController: NSObject, ObservableObject {
         NSStatusBar.system.removeStatusItem(statusItem)
     }
 
-    private func switchPresentation(to mode: PresentationMode) {
-        let layout = mode == .immersive ? NotchLayout.current : nil
-        if let layout {
-            if let notch, notch.layout == layout {
-                notch.present()
-            } else {
-                notch?.detach()
-                let panel = NotchPanel(layout: layout, manager: manager, settings: settings,
-                                       quality: audioQualityManager, spectrum: spectrum)
-                panel.onMenu = { [weak self] event, view in
-                    guard let self else { return }
-                    NSMenu.popUpContextMenu(self.makeContextMenu(), with: event, for: view)
+    // The system menu may use VibrantLight even when the app uses Dark Aqua.
+    // Map its foreground mode to a plain appearance for the clear NSPanel.
+    private var menuAppearance: NSAppearance? {
+        let appearance = statusItemContentView.effectiveAppearance
+        return appearance.bestMatch(from: [.aqua, .darkAqua]).flatMap { NSAppearance(named: $0) }
+    }
+
+    private func switchPresentation(to mode: PresentationMode, disabled: Set<String>) {
+        let targets = mode == .immersive
+            ? ImmersiveDisplay.enabled(ImmersiveDisplay.connected, excluding: disabled) : []
+        for (id, panel) in panels where !targets.contains(where: { $0.id == id && $0.layout == panel.layout }) {
+            if targets.isEmpty {
+                panel.retract { [weak self, weak panel] in
+                    guard let self, self.panels[id] === panel else { return }
+                    self.panels[id] = nil
                 }
-                notch = panel
+            } else {
+                panel.detach()
+                panels[id] = nil
+            }
+        }
+        for target in targets {
+            if let panel = panels[target.id] {
                 panel.present()
+                continue
             }
-        } else if let notch {
-            notch.retract { [weak self, weak notch] in
-                guard let self, self.notch === notch else { return }
-                self.notch = nil
+            let panel = NotchPanel(layout: target.layout, manager: manager, settings: settings,
+                                   quality: audioQualityManager, spectrum: spectrum)
+            if target.layout.transparent { panel.appearance = menuAppearance }
+            panel.onMenu = { [weak self] event, view in
+                guard let self else { return }
+                NSMenu.popUpContextMenu(self.makeContextMenu(), with: event, for: view)
             }
+            panels[target.id] = panel
+            panel.present()
         }
         if let lastPresentation { updateStatusButton(with: lastPresentation) }
     }
@@ -110,8 +131,8 @@ final class StatusBarController: NSObject, ObservableObject {
             // Media can arrive one run-loop turn before the notch is presented.
             // Let switchPresentation apply this snapshot without briefly opening
             // a classic capture and artwork request first.
-            if presentation.isPlaying, self.notch?.isPresenting != true,
-               self.settings.presentationMode == .immersive, NotchLayout.current != nil {
+            if presentation.isPlaying, !self.presenting,
+               self.settings.presentationMode == .immersive, !ImmersiveDisplay.connected.isEmpty {
                 self.lastPresentation = presentation
                 return
             }
@@ -121,9 +142,9 @@ final class StatusBarController: NSObject, ObservableObject {
 
     private func updateStatusButton(with presentation: StatusBarPresentation) {
         lastPresentation = presentation
-        let hidden = notch?.isPresenting == true || presentation.isHidden
+        let hidden = presenting || presentation.isHidden
         // The notch manages capture itself while presenting, including full-screen suppression.
-        if notch?.isPresenting != true {
+        if !presenting {
             spectrum.select(hidden ? nil : presentation.spectrumSource)
         }
         statusItem.isVisible = !hidden
@@ -158,21 +179,21 @@ final class StatusBarController: NSObject, ObservableObject {
 
     @objc private func selectMode(_ sender: NSMenuItem) {
         guard let mode = sender.representedObject as? PresentationMode,
-              mode == .classic || NotchLayout.current != nil else { return }
+              mode == .classic || !ImmersiveDisplay.connected.isEmpty else { return }
         settings.presentationMode = mode
     }
 
     func makeContextMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        let supportsNotch = NotchLayout.current != nil
-        let selected = supportsNotch ? settings.presentationMode : .classic
+        let supportsImmersive = !ImmersiveDisplay.connected.isEmpty
+        let selected = supportsImmersive ? settings.presentationMode : .classic
         for mode in [PresentationMode.classic, .immersive] {
             let item = NSMenuItem(title: L10n.text(mode == .classic ? .classic : .immersive),
                                   action: #selector(selectMode(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = mode
-            item.isEnabled = mode == .classic || supportsNotch
+            item.isEnabled = mode == .classic || supportsImmersive
             item.state = selected == mode ? .on : .off
             menu.addItem(item)
         }
@@ -224,7 +245,7 @@ final class StatusBarController: NSObject, ObservableObject {
 
     @objc private func quitApplication() {
         manager.stopMonitoring()
-        notch?.detach()
+        panels.values.forEach { $0.detach() }
         Task { [audioQualityManager, spectrum] in
             await spectrum.stop()
             await audioQualityManager.stopMonitoring()

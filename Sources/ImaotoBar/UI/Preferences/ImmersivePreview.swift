@@ -11,10 +11,10 @@ struct ImmersivePreview: View {
     @StateObject private var presentation = NotchState(present: true)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var layout: NotchLayout { NotchLayout.current ?? Self.sampleLayout }
+    var displayLayout: NotchLayout? = nil
 
     var body: some View {
-        let layout = layout
+        let layout = displayLayout ?? Self.sampleLayout
 
         GeometryReader { geometry in
             let scale = min(1, geometry.size.width / layout.panel.width)
@@ -23,7 +23,9 @@ struct ImmersivePreview: View {
             } label: {
                 NotchContentView(layout: layout, state: presentation, manager: manager,
                                  settings: settings, quality: quality, meter: meter, sampleMedia: sampleMedia)
-                    .contentShape(NotchShape(layout: layout, animatableData: .init(presentation.expanded ? 1 : 0, 1)))
+                    .contentShape(NotchShape(layout: layout, animatableData: .init(
+                        presentation.expanded ? 1 : 0, .init(layout.transparent
+                            ? layout.stripPanel(titleWidth: presentation.titleWidth).width : 1, 0))))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.text(presentation.expanded ? .collapsePreview : .expandPreview, language: settings.language))

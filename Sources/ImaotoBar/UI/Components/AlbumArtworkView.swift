@@ -76,6 +76,7 @@ struct AlbumArtworkView: View {
     let size: CGFloat
     let cornerRadius: CGFloat
     var notchTint: Binding<ArtworkTint>? = nil
+    var fitArtwork = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var turn = CoverTurn()
 
@@ -90,7 +91,7 @@ struct AlbumArtworkView: View {
         if image == nil && notchTint != nil {
             Color(white: 0.33)
         } else {
-            ArtworkFace(image: image, size: size)
+            ArtworkFace(image: image, size: size, fitArtwork: fitArtwork)
         }
     }
 
@@ -148,16 +149,21 @@ struct AlbumArtworkView: View {
 private struct ArtworkFace: View {
     let image: NSImage?
     let size: CGFloat
+    let fitArtwork: Bool
 
     var body: some View {
         if let image {
-            Image(nsImage: image)
+            let artwork = Image(nsImage: image)
                 .resizable()
                 .interpolation(.high)
                 .antialiased(true)
-                .scaledToFill()
-                .blur(radius: 0.25, opaque: false)
-                .scaleEffect(1.02)
+            if fitArtwork {
+                artwork.scaledToFit()
+            } else {
+                artwork.scaledToFill()
+                    .blur(radius: 0.25, opaque: false)
+                    .scaleEffect(1.02)
+            }
         } else {
             artworkPlaceholder
         }

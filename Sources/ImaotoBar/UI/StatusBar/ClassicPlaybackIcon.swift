@@ -4,6 +4,7 @@ import SwiftUI
 
 @MainActor
 final class ClassicPlaybackIcon: NSView {
+    static let spectrumWidth: CGFloat = 19 // Five 3 pt bars and four 1 pt gaps.
     private let feedback = NSImageView()
     private let symbol = NSImageView()
     private let bars = CapsuleSpectrumHostView(capsuleCount: 5)
@@ -20,8 +21,9 @@ final class ClassicPlaybackIcon: NSView {
         super.init(frame: frame)
         symbol.imageScaling = .scaleProportionallyDown
         addSubview(symbol)
-        bars.capsuleWidth = 2
-        bars.capsuleSpacing = 1.5
+        bars.fixedRoundBars = true
+        bars.capsuleWidth = 3
+        bars.capsuleSpacing = 1
         bars.isHidden = true
         addSubview(bars)
         feedback.alphaValue = 0
@@ -63,11 +65,7 @@ final class ClassicPlaybackIcon: NSView {
     }
 
     private func updateColor() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-            bars.setTexture(tint.classicTexture(dark: dark, highContrast: highContrast), fallback: .labelColor)
-        }
+        bars.applyMenuTint(tint)
     }
 
     deinit { tintTask?.cancel() }
@@ -140,5 +138,15 @@ struct ClassicPlaybackIconPreview: NSViewRepresentable {
 
     func updateNSView(_ view: ClassicPlaybackIcon, context: Context) {
         view.update(presentation, spectrum: spectrum)
+    }
+}
+
+extension CapsuleSpectrumHostView {
+    func applyMenuTint(_ tint: ArtworkTint) {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+            setTexture(tint.classicTexture(dark: dark, highContrast: highContrast), fallback: .labelColor)
+        }
     }
 }

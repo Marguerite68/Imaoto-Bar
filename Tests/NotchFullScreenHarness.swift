@@ -100,11 +100,15 @@ struct NotchFullScreenHarness {
         let frame = screen.frame
         // Exercise the actual panel even when the test machine has no camera cutout.
         let top = max(32, screen.safeAreaInsets.top)
+        // A running copy of the app can restore its own panel above this test
+        // after a Space switch. Keep both windows independently hittable.
+        let running = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.marguerite.imaotobar").isEmpty
+        let center = frame.midX + (running && frame.width >= 1100 ? 300 : 0)
         let layout = NotchLayout(screen: frame, top: top,
                                 left: CGRect(x: frame.minX, y: frame.maxY - top,
-                                             width: frame.width / 2 - 90, height: top),
-                                right: CGRect(x: frame.midX + 90, y: frame.maxY - top,
-                                              width: frame.width / 2 - 90, height: top))!
+                                             width: center - frame.minX - 90, height: top),
+                                right: CGRect(x: center + 90, y: frame.maxY - top,
+                                              width: frame.maxX - center - 90, height: top))!
         let provider = FullScreenMediaProvider()
         let manager = NowPlayingManager(provider: provider)
         let settings = AppSettings(transientDisplayMode: .title)
@@ -166,6 +170,12 @@ struct NotchFullScreenHarness {
         defer { actual.detach() }
         settle(0.2)
         precondition(actual.isVisible)
+        let strips = ImmersiveDisplay.connected.filter { $0.layout.transparent && !screen.frame.contains($0.layout.camera) }.map { display in
+            NotchPanel(layout: display.layout, manager: manager, settings: settings,
+                       quality: quality, spectrum: spectrum)
+        }
+        strips.forEach { $0.present() }
+        defer { strips.forEach { $0.detach() } }
         testBorderless(actual, on: screen)
         for other in NSScreen.screens where other.frame != screen.frame {
             testBorderless(actual, on: other, shouldHide: false)
@@ -186,6 +196,10 @@ struct NotchFullScreenHarness {
         settle()
         precondition(panel.isSuppressedForFullScreen == shouldHide && panel.isVisible != shouldHide,
                      "borderless full screen must affect only its own display")
+        for strip in NSApp.windows.compactMap({ $0 as? NotchPanel }) where strip.layout.transparent && strip.isPresenting {
+            let covered = screen.frame.contains(strip.layout.camera)
+            precondition(strip.isSuppressedForFullScreen == covered && strip.isVisible != covered)
+        }
         precondition(wingHit(panel) != shouldHide, "only the non-full-screen display should retain an interactive notch")
         window.orderOut(nil)
         settle()
@@ -239,8 +253,12 @@ struct NotchFullScreenHarness {
     }
 
     static func wingHit(_ panel: NotchPanel) -> Bool {
-        NSWindow.windowNumber(at: NSPoint(x: panel.layout.camera.minX - 15, y: panel.layout.camera.midY),
-                              belowWindowWithWindowNumber: 0) == panel.windowNumber
+        let point = NSPoint(x: panel.layout.camera.minX - 15, y: panel.layout.camera.midY)
+        let number = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0)
+        if panel.isVisible && number != panel.windowNumber {
+            print("Hit mismatch \(point), panel \(panel.frame) expected \(panel.windowNumber) got \(number), ignores \(panel.ignoresMouseEvents)")
+        }
+        return number == panel.windowNumber
     }
 }
 

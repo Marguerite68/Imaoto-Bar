@@ -93,6 +93,8 @@ enum MarqueeSettingRange {
 @MainActor
 final class AppSettings: ObservableObject {
     private enum Key {
+        static let disabledDisplays = "disabledImmersiveDisplays"
+        static let announceTrack = "announceTrack"
         static let presentationMode = "presentationMode"
         static let displayMode = "menuBarDisplayMode"
         static let hideStatusItemWhenNoMedia = "hideStatusItemWhenNoMedia"
@@ -107,6 +109,13 @@ final class AppSettings: ObservableObject {
         static let didRequestAudioQualityAccessibility = "didRequestAudioQualityAccessibility"
         static let mediaSourcePriority = "mediaSourcePriority"
         static let language = "appLanguage"
+    }
+
+    @Published var disabledDisplays: Set<String> {
+        didSet { defaults.set(Array(disabledDisplays), forKey: Key.disabledDisplays) }
+    }
+    @Published var announceTrack: Bool {
+        didSet { defaults.set(announceTrack, forKey: Key.announceTrack) }
     }
 
     @Published var presentationMode: PresentationMode = .classic {
@@ -188,6 +197,8 @@ final class AppSettings: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        disabledDisplays = Set(defaults.stringArray(forKey: Key.disabledDisplays) ?? [])
+        announceTrack = defaults.object(forKey: Key.announceTrack) as? Bool ?? true
         presentationMode = defaults.string(forKey: Key.presentationMode)
             .flatMap(PresentationMode.init(rawValue:)) ?? .classic
         displayMode = defaults.string(forKey: Key.displayMode)
@@ -246,6 +257,8 @@ final class AppSettings: ObservableObject {
         language: AppLanguage = .simplifiedChinese
     ) {
         defaults = .standard
+        announceTrack = true
+        disabledDisplays = []
         displayMode = transientDisplayMode
         self.hideStatusItemWhenNoMedia = hideStatusItemWhenNoMedia
         self.maximumCharacters = maximumCharacters
