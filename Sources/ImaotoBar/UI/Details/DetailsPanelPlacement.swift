@@ -43,7 +43,11 @@ enum DetailsPanelPlacement {
         ).integral
     }
 
-    static func shouldDismiss(panelFrame: CGRect, forClickAt screenPoint: CGPoint) -> Bool {
-        !panelFrame.contains(screenPoint)
+    static func shouldDismiss(
+        panelFrame: CGRect,
+        statusButtonFrame: CGRect? = nil,
+        forClickAt screenPoint: CGPoint
+    ) -> Bool {
+        !panelFrame.contains(screenPoint) && statusButtonFrame?.contains(screenPoint) != true
     }
 }

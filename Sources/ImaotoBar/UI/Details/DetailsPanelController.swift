@@ -13,6 +13,7 @@ final class DetailsPanelController: NSObject {
     private var sizeCancellable: AnyCancellable?
     private var localMouseMonitor: Any?
     private var globalMouseMonitor: Any?
+    private weak var statusButton: NSStatusBarButton?
 
     init(
         manager: NowPlayingManager,
@@ -126,6 +127,7 @@ final class DetailsPanelController: NSObject {
 
     func close() {
         panel.orderOut(nil)
+        statusButton = nil
         sizeCancellable = nil
         hostingView?.removeFromSuperview()
         hostingView = nil
@@ -138,6 +140,7 @@ final class DetailsPanelController: NSObject {
             return
         }
 
+        statusButton = button
         attachContent()
         let buttonFrameInWindow = button.convert(button.bounds, to: nil)
         let buttonFrame = statusBarWindow.convertToScreen(buttonFrameInWindow)
@@ -164,21 +167,32 @@ final class DetailsPanelController: NSObject {
 
         let mouseEvents: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseEvents) { [weak self] event in
+            let clickLocation = NSEvent.mouseLocation
             Task { @MainActor [weak self] in
-                self?.dismissIfClickIsOutsidePanel()
+                self?.dismissIfClickIsOutsidePanel(at: clickLocation)
             }
             return event
         }
         globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseEvents) { [weak self] _ in
+            let clickLocation = NSEvent.mouseLocation
             Task { @MainActor [weak self] in
-                self?.dismissIfClickIsOutsidePanel()
+                self?.dismissIfClickIsOutsidePanel(at: clickLocation)
             }
         }
     }
 
-    private func dismissIfClickIsOutsidePanel() {
+    private func dismissIfClickIsOutsidePanel(at clickLocation: NSPoint) {
+        // The status button toggles on mouse-up. Keep its mouse-down from
+        // closing the panel first, which would make that toggle reopen it.
+        let buttonFrame = statusButton.flatMap { button in
+            button.window?.convertToScreen(button.convert(button.bounds, to: nil))
+        }
         guard isShown,
-              DetailsPanelPlacement.shouldDismiss(panelFrame: panel.frame, forClickAt: NSEvent.mouseLocation) else {
+              DetailsPanelPlacement.shouldDismiss(
+                panelFrame: panel.frame,
+                statusButtonFrame: buttonFrame,
+                forClickAt: clickLocation
+              ) else {
             return
         }
 

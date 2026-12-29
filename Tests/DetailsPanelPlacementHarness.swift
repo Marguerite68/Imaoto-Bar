@@ -35,6 +35,7 @@ struct DetailsPanelPlacementHarness {
         precondition(
             !DetailsPanelPlacement.shouldDismiss(
                 panelFrame: panelFrame,
+                statusButtonFrame: statusButtonFrame,
                 forClickAt: CGPoint(x: panelFrame.midX, y: panelFrame.midY)
             ),
             "a click within the detail panel must keep it open"
@@ -42,11 +43,42 @@ struct DetailsPanelPlacementHarness {
         precondition(
             DetailsPanelPlacement.shouldDismiss(
                 panelFrame: panelFrame,
+                statusButtonFrame: statusButtonFrame,
                 forClickAt: CGPoint(x: rightDisplay.midX, y: rightDisplay.midY)
             ),
             "a click outside the detail panel must dismiss it"
         )
 
-        print("PASS: detail panel is anchored below its status button and dismisses on outside clicks")
+        for point in [
+            CGPoint(x: statusButtonFrame.minX, y: statusButtonFrame.minY),
+            CGPoint(x: statusButtonFrame.midX, y: statusButtonFrame.midY),
+            CGPoint(x: statusButtonFrame.maxX - 1, y: statusButtonFrame.maxY - 1)
+        ] {
+            precondition(
+                !DetailsPanelPlacement.shouldDismiss(
+                    panelFrame: panelFrame,
+                    statusButtonFrame: statusButtonFrame,
+                    forClickAt: point
+                ),
+                "status-button mouse-down must leave the panel open so mouse-up toggles it closed"
+            )
+        }
+        precondition(
+            DetailsPanelPlacement.shouldDismiss(
+                panelFrame: panelFrame,
+                statusButtonFrame: statusButtonFrame,
+                forClickAt: CGPoint(x: statusButtonFrame.maxX + 1, y: statusButtonFrame.midY)
+            ),
+            "a click beside the status button must still dismiss the panel"
+        )
+        precondition(
+            DetailsPanelPlacement.shouldDismiss(
+                panelFrame: panelFrame,
+                forClickAt: CGPoint(x: statusButtonFrame.midX, y: statusButtonFrame.midY)
+            ),
+            "without a status button, every click outside the panel must dismiss it"
+        )
+
+        print("PASS: detail panel placement, outside dismissal, and status-button toggle click handling")
     }
 }
