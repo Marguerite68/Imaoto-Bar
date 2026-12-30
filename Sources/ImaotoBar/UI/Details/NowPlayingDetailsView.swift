@@ -63,6 +63,22 @@ struct NowPlayingDetailsView: View {
     }
 }
 
+extension AudioQualityUnavailableReason {
+    func rowLabel(language: AppLanguage) -> String {
+        switch self {
+        case .unsupportedSource: explanation(language: language)
+        case .noPlaybackEvidence: L10n.text(.highQuality, language: language)
+        default: L10n.text(.noQualityInfo, language: language)
+        }
+    }
+
+    var infoSymbol: String { self == .unsupportedSource ? "info.circle" : "questionmark.circle" }
+
+    func infoLabel(language: AppLanguage) -> String {
+        L10n.text(self == .unsupportedSource ? .doNotShowAgain : .whyNoQualityInfo, language: language)
+    }
+}
+
 struct QualityDetailsRow: View {
     let state: AudioQualityDetailsState
     var inNotch = false
@@ -94,9 +110,11 @@ struct QualityDetailsRow: View {
                 .minimumScaleFactor(0.8)
         case .unavailable(let reason):
             HStack(spacing: 6) {
-                Text(reason == .noPlaybackEvidence ? L10n.text(.highQuality, language: language) : L10n.text(.noQualityInfo, language: language))
+                Text(reason.rowLabel(language: language))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 if inNotch {
                     NotchInfoButton(reason: reason, language: language, hideUnsupportedDetails: hideUnsupportedDetails)
                         .frame(width: 24, height: 22)
@@ -111,12 +129,13 @@ struct QualityDetailsRow: View {
         Button {
             showsQualityExplanation.toggle()
         } label: {
-            Image(systemName: "questionmark.circle")
+            Image(systemName: reason.infoSymbol)
                 .font(.caption)
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
-        .accessibilityLabel(L10n.text(.whyNoQualityInfo, language: language))
+        .accessibilityLabel(reason.infoLabel(language: language))
+        .onChange(of: reason) { _, _ in showsQualityExplanation = false }
         .popover(isPresented: $showsQualityExplanation, arrowEdge: .bottom) {
             QualityExplanationView(reason: reason, language: language, hideUnsupportedDetails: {
                 showsQualityExplanation = false
@@ -191,24 +210,33 @@ struct QualityExplanationView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.headline)
-            Text(reason.explanation(language: language))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if reason == .unsupportedSource, let hideUnsupportedDetails {
-                Button(L10n.text(.doNotShowAgain, language: language), action: hideUnsupportedDetails)
+        if reason == .unsupportedSource, let hideUnsupportedDetails {
+            Button(action: hideUnsupportedDetails) {
+                Text(L10n.text(.doNotShowAgain, language: language))
+                    .fixedSize()
+                    .frame(minWidth: 116)
             }
-            if reason == .accessibilityPermissionRequired {
-                Button(L10n.text(.openSystemSettings, language: language)) {
-                    AccessibilitySettingsOpener.open()
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .padding(12)
+            .fixedSize()
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(title)
+                    .font(.headline)
+                Text(reason.explanation(language: language))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if reason == .accessibilityPermissionRequired {
+                    Button(L10n.text(.openSystemSettings, language: language)) {
+                        AccessibilitySettingsOpener.open()
+                    }
                 }
             }
+            .padding(14)
+            .frame(width: 280, alignment: .leading)
         }
-        .padding(14)
-        .frame(width: 280, alignment: .leading)
     }
 }
 

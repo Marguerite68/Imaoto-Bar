@@ -14,7 +14,7 @@ struct NotchInfoButton: NSViewRepresentable {
         button.hideUnsupportedDetails = hideUnsupportedDetails
         button.reason = reason
         button.language = language
-        button.setAccessibilityLabel(L10n.text(.whyNoQualityInfo, language: language))
+        button.setAccessibilityLabel(reason.infoLabel(language: language))
     }
 
     static func dismantleNSView(_ button: Control, coordinator: ()) {
@@ -44,7 +44,14 @@ struct NotchInfoButton: NSViewRepresentable {
         }
 
         var reason: AudioQualityUnavailableReason? {
-            didSet { if oldValue != reason { dismiss() } }
+            didSet {
+                guard oldValue != reason else { return }
+                dismiss()
+                if let reason {
+                    image = NSImage(systemSymbolName: reason.infoSymbol, accessibilityDescription: nil)?
+                        .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+                }
+            }
         }
 
         override init(frame: NSRect) {
@@ -52,8 +59,6 @@ struct NotchInfoButton: NSViewRepresentable {
             title = ""
             isBordered = false
             imagePosition = .imageOnly
-            image = NSImage(systemSymbolName: "questionmark.circle", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
             contentTintColor = .secondaryLabelColor
             target = self
             action = #selector(toggleExplanation)

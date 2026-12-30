@@ -276,6 +276,13 @@ struct MenuBarSizingHarness {
             precondition(DetailsPanelLayout.panelRadius(for: short) == radius + inset)
         }
 
+        for speed in stride(from: 12.0, through: 60.0, by: 2) {
+            precondition(MarqueeSettingRange.snappedSpeed(speed + 0.9) == speed)
+            precondition(MarqueeSettingRange.snappedSpeed(speed - 0.9) == speed)
+        }
+        precondition(MarqueeSettingRange.snappedSpeed(0) == 12)
+        precondition(MarqueeSettingRange.snappedSpeed(80) == 60)
+
         let suite = "ScrollTest-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }

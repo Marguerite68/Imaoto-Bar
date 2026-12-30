@@ -277,7 +277,7 @@ private final class PreferencesWindowController: NSWindowController {
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.toolbarStyle = .expanded
         window.isReleasedWhenClosed = false
-        window.setContentSize(NSSize(width: 540, height: 500))
+        window.setContentSize(PreferencesView.contentSize)
         window.center()
 
         super.init(window: window)

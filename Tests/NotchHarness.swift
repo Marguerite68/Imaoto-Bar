@@ -359,6 +359,16 @@ struct NotchHarness {
     }
 
     static func testQualityDismissal() {
+        let reason = AudioQualityUnavailableReason.unsupportedSource
+        precondition(reason.rowLabel(language: .simplifiedChinese) == "Spotify暂不支持音质识别")
+        precondition(reason.infoSymbol == "info.circle")
+        precondition(reason.infoLabel(language: .simplifiedChinese) == "不再提示")
+        for language in AppLanguage.allCases {
+            precondition(reason.rowLabel(language: language).contains("Spotify"))
+            let action = QualityExplanationView(reason: reason, language: language, hideUnsupportedDetails: {})
+            let size = NSHostingView(rootView: action).fittingSize
+            precondition(size.width >= 140 && size.width < 210 && size.height < 60, "Spotify action must stay compact")
+        }
         let suite = "QualityDismissalTest-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -598,6 +608,7 @@ struct NotchHarness {
         }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
+        testQualityDismissal()
         let screen = CGRect(x: -1470, y: 120, width: 1470, height: 956)
         let left = CGRect(x: -1470, y: 1044, width: 646, height: 32)
         let right = CGRect(x: -645, y: 1044, width: 645, height: 32)

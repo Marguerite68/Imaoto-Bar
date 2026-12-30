@@ -23,17 +23,6 @@ enum MenuBarDisplayMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var exampleText: String? {
-        switch self {
-        case .iconOnly:
-            nil
-        case .title:
-            "Blinding Lights"
-        case .titleAndArtist:
-            "Blinding Lights · The Weeknd"
-        }
-    }
-
     func text(for mediaInfo: MediaInfo?) -> String? {
         guard self != .iconOnly else { return nil }
         guard let mediaInfo else { return nil }
@@ -88,6 +77,11 @@ enum MarqueeSettingRange {
     static let minimumSpeed = 12.0
     static let maximumSpeed = 60.0
     static let speedStep = 2.0
+
+    static func snappedSpeed(_ value: Double) -> Double {
+        let steps = ((value - minimumSpeed) / speedStep).rounded()
+        return min(maximumSpeed, max(minimumSpeed, minimumSpeed + steps * speedStep))
+    }
 }
 
 @MainActor
