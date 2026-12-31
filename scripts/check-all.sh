@@ -7,6 +7,10 @@ for configuration in debug release; do
     bash scripts/build-app.sh "$configuration"
     app="build/$configuration/ImaotoBar.app"
     codesign --verify --deep --strict "$app"
+    cmp Resources/Info.plist "$app/Contents/Info.plist"
+    cmp Resources/ImaotoBar.icns "$app/Contents/Resources/ImaotoBar.icns"
+    cmp Resources/Assets/github.svg "$app/Contents/Resources/Assets/github.svg"
+    cmp Sources/ImaotoBar/ThirdParty/AppleLikeWaves/LICENSE "$app/Contents/Resources/AppleLikeWaves-LICENSE.txt"
     for source in Sources/ImaotoBar/Resources/Scripts/*.applescript; do
         cmp "$source" "$app/Contents/Resources/Scripts/${source##*/}"
     done

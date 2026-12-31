@@ -138,7 +138,12 @@ struct NotchFullScreenHarness {
         settle(0.55)
         guard let explanation = panel.infoButton else { fatalError("missing quality explanation control") }
         explanation.toggleExplanation()
+        // AppKit can finish presenting on a later run-loop turn under load.
+        let deadline = ProcessInfo.processInfo.systemUptime + 2
         settle(0.3)
+        while explanation.popoverWindow?.isVisible != true && ProcessInfo.processInfo.systemUptime < deadline {
+            settle(0.05)
+        }
         precondition(explanation.popoverWindow?.isVisible == true, "explanation must be open before full screen")
         simulatedFullScreen = true
         settle()
