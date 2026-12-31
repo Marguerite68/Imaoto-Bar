@@ -88,6 +88,10 @@
 - **系统音频录制**用于实时频谱，分析当前播放器输出。
 - **辅助功能**用于可选的Apple Music音质识别，默认关闭。开启后可能重新打开并最小化Music窗口，窗口可能短暂出现。
 
+## 开发与测试
+
+[开发指南](docs/DEVELOPMENT.md) · [架构说明](docs/ARCHITECTURE.md) · [回归检查](docs/TESTING.md)
+
 ## 致谢
 
 感谢[kmgcc/apple-like-waves](https://github.com/kmgcc/apple-like-waves)提供频谱分析与胶囊柱弹簧动画组件。相关代码按[MIT许可证](Sources/ImaotoBar/ThirdParty/AppleLikeWaves/LICENSE)使用和分发，应用内保留完整许可声明。
