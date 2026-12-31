@@ -12,7 +12,7 @@ bash scripts/build-app.sh release
 
 第一条只构建，第二条会自行构建并启动 Debug。两种配置分别输出到 `build/debug/` 和 `build/release/`。编译中间文件在 `.build/`。脚本自动收集 `Sources/ImaotoBar` 下的 Swift 文件。新增资源时同步更新构建脚本和[回归检查](TESTING.md)。
 
-修改图标原画 `Resources/Assets/AppIconArtwork.png` 后运行 `bash scripts/generate-app-icon.sh`，检查生成的 PNG 和 ICNS 差异。
+修改图标原画 `Resources/Assets/AppIconArtwork.png` 后运行 `bash scripts/icons/generate-app-icon.sh`，检查生成的 PNG 和 ICNS 差异。
 
 ## 分发包
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the Release build with existing player/settings state. No playback commands.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 seconds="${1:-60}"
 [[ "$seconds" =~ ^[1-9][0-9]*$ ]] || exit 2
 if ! ps -axo comm >/dev/null || pgrep -x ImaotoBar >/dev/null; then

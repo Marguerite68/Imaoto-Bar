@@ -3,7 +3,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 ARTWORK_VIEW="$PROJECT_DIR/Sources/ImaotoBar/UI/Components/AlbumArtworkView.swift"
 
 # Both presentations and both URL types must reach the same renderer.

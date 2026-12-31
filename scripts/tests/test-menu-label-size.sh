@@ -3,7 +3,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 BUILD_DIR="$PROJECT_DIR/.build/menu-label-test"
 MODULE_CACHE_DIR="$BUILD_DIR/module-cache"
 ARCHITECTURE="$(uname -m)"
@@ -22,6 +22,7 @@ swiftc \
     "$PROJECT_DIR/Sources/ImaotoBar/UI/StatusBar"/{StatusBarPresentation,MarqueeMetrics,MenuBarTemplateImageRenderer}.swift \
     "$PROJECT_DIR/Sources/ImaotoBar/UI/Components/AudioQualityBadgeAsset.swift" \
     "$PROJECT_DIR/Sources/ImaotoBar/UI/Details/DetailsPanelLayout.swift" \
-    "$PROJECT_DIR/Tests/MenuBarSizingHarness.swift"
+    "$PROJECT_DIR/Tests/Interface/MenuBarSizingHarness.swift" \
+    "$PROJECT_DIR/Tests/Media/AudioQualityChecks.swift"
 
 "$BUILD_DIR/MenuBarSizingHarness"

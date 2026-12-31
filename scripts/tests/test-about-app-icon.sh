@@ -3,8 +3,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-SOURCE_FILE="$SCRIPT_DIR/../Sources/ImaotoBar/UI/Preferences/PreferencesView.swift"
-INFO_PLIST="$SCRIPT_DIR/../Resources/Info.plist"
+SOURCE_FILE="$SCRIPT_DIR/../../Sources/ImaotoBar/UI/Preferences/PreferencesView.swift"
+INFO_PLIST="$SCRIPT_DIR/../../Resources/Info.plist"
 
 if rg -q 'Image\(systemName: "music\.note\.list"\)' "$SOURCE_FILE"; then
     echo 'FAIL: About preferences still show the generic music-note system icon'

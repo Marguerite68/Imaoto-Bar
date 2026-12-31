@@ -8,11 +8,11 @@
 
 | 命令 | 检查范围 |
 | --- | --- |
-| `bash scripts/test-media.sh --distributed` | 播放器优先级、调度、通知、封面缓存和收藏反馈 |
-| `bash scripts/test-menu-label-size.sh` | 菜单栏宽度、滚动、设置持久化、音质解析和异步状态 |
-| `bash scripts/test-notch.sh` | 频谱、封面、显示器选择、面板交互和提示 |
-| `bash scripts/test-notch-fullscreen.sh` | 全屏判定与恢复 |
-| `bash scripts/test-resource-lifecycle.sh` | 详情面板反复开关后的资源释放 |
+| `bash scripts/tests/test-media.sh --distributed` | 播放器优先级、调度、通知、封面缓存和收藏反馈 |
+| `bash scripts/tests/test-menu-label-size.sh` | 菜单栏宽度、滚动、设置持久化、音质解析和异步状态 |
+| `bash scripts/tests/test-notch.sh` | 频谱、封面、显示器选择、面板交互和提示 |
+| `bash scripts/tests/test-notch-fullscreen.sh` | 全屏判定与恢复 |
+| `bash scripts/tests/test-resource-lifecycle.sh` | 详情面板反复开关后的资源释放 |
 
 部分检查使用模拟播放器、注入信号、离屏渲染或静态源码检查。真实播放、系统授权和物理屏幕切换需另行验收。
 
@@ -29,7 +29,7 @@
 
 记录硬件、系统、屏幕布局、播放器和权限状态，使用相同场景比较。先构建 Release，退出其他 ImaotoBar 实例。
 
-- 关闭两个播放器后运行 `bash scripts/measure-idle.sh`。预热 3 秒，观察 10 秒累计 CPU 时间和 RSS。历史样本 0.1.4（7）的 RSS 为 57504–59936 KiB，CPU 为 0.0–0.1%。短时采样仅供参考。
-- 播放时运行 `bash scripts/measure-notch.sh 180`。通过环境变量 `IMAOTOBAR_NOTCH_METRICS=1` 启用诊断，结合面板宽度、非零频谱帧数和采集错误分析开销。
-- 在刘海屏运行 `bash scripts/measure-notch-motion.sh` 测试展开、收起和中途反向。可追加 `--fullscreen` 临时切换全屏。
-- `bash scripts/memory-smoke.sh` 会构建并启动 Debug。按提示操作菜单后回车，检查 15 秒内的内存峰值和增长，完成后手动退出。
+- 关闭两个播放器后运行 `bash scripts/performance/measure-idle.sh`。预热 3 秒，观察 10 秒累计 CPU 时间和 RSS。历史样本 0.1.4（7）的 RSS 为 57504–59936 KiB，CPU 为 0.0–0.1%。短时采样仅供参考。
+- 播放时运行 `bash scripts/performance/measure-notch.sh 180`。通过环境变量 `IMAOTOBAR_NOTCH_METRICS=1` 启用诊断，结合面板宽度、非零频谱帧数和采集错误分析开销。
+- 在刘海屏运行 `bash scripts/performance/measure-notch-motion.sh` 测试展开、收起和中途反向。可追加 `--fullscreen` 临时切换全屏。
+- `bash scripts/performance/memory-smoke.sh` 会构建并启动 Debug。按提示操作菜单后回车，检查 15 秒内的内存峰值和增长，完成后手动退出。

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run after building release, with both players and ImaotoBar closed.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 if ! ps -axo comm > /dev/null || pgrep -x 'Music|Spotify|ImaotoBar' >/dev/null; then
     echo "Need process access and no running Music, Spotify or ImaotoBar" >&2
     exit 1

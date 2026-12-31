@@ -16,11 +16,11 @@ for configuration in debug release; do
     done
 done
 
-for test in scripts/test-*.sh; do
+for test in scripts/tests/test-*.sh; do
     echo "Running $test"
     case "$test" in
-        scripts/test-about-app-icon.sh) bash "$test" build/{debug,release}/ImaotoBar.app ;;
-        scripts/test-media.sh) bash "$test" --distributed ;;
+        scripts/tests/test-about-app-icon.sh) bash "$test" build/{debug,release}/ImaotoBar.app ;;
+        scripts/tests/test-media.sh) bash "$test" --distributed ;;
         *) bash "$test" ;;
     esac
 done

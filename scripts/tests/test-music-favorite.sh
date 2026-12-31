@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 mkdir -p .build/media
 source_file=Sources/ImaotoBar/Resources/Scripts/SetFavorite.applescript
 osacompile -o .build/media/SetFavorite.scpt "$source_file"
