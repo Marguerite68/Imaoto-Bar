@@ -73,10 +73,16 @@ enum MenuBarFontWeight: String, CaseIterable, Identifiable, Sendable {
 enum MarqueeSettingRange {
     static let minimumCharacters = 8
     static let maximumCharacters = 30
+    static let defaultCharacters = 20
+    static let characterRange = minimumCharacters...maximumCharacters
     static let characterStep = 1
     static let minimumSpeed = 12.0
     static let maximumSpeed = 60.0
     static let speedStep = 2.0
+
+    static func clampedCharacters(_ value: Int) -> Int {
+        min(max(value, minimumCharacters), maximumCharacters)
+    }
 
     static func snappedSpeed(_ value: Double) -> Double {
         let steps = ((value - minimumSpeed) / speedStep).rounded()
@@ -205,10 +211,9 @@ final class AppSettings: ObservableObject {
         }
 
         let storedMaximumCharacters = defaults.integer(forKey: Key.maximumCharacters)
-        maximumCharacters = storedMaximumCharacters == 0 ? 20 : min(
-            max(storedMaximumCharacters, MarqueeSettingRange.minimumCharacters),
-            MarqueeSettingRange.maximumCharacters
-        )
+        maximumCharacters = storedMaximumCharacters == 0
+            ? MarqueeSettingRange.defaultCharacters
+            : MarqueeSettingRange.clampedCharacters(storedMaximumCharacters)
         scrollingEnabled = defaults.object(forKey: Key.scrollingEnabled) == nil
             ? true
             : defaults.bool(forKey: Key.scrollingEnabled)
@@ -240,7 +245,7 @@ final class AppSettings: ObservableObject {
     init(
         transientDisplayMode: MenuBarDisplayMode,
         hideStatusItemWhenNoMedia: Bool = false,
-        maximumCharacters: Int = 20,
+        maximumCharacters: Int = MarqueeSettingRange.defaultCharacters,
         scrollingEnabled: Bool = true,
         marqueeMode: MarqueeMode = .loop,
         scrollingSpeed: Double = 28,

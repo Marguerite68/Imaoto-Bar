@@ -13,7 +13,7 @@ final class StatusBarController: NSObject, ObservableObject {
     private let detailsPanel: DetailsPanelController
     private var preferencesWindowController: PreferencesWindowController?
     private let spectrum: SpectrumSession
-    private var diagnostics: NotchDiagnostics?
+    private var diagnostics: ImmersiveDiagnostics?
     private var panels: [String: NotchPanel] = [:]
     private var presenting: Bool { panels.values.contains { $0.isPresenting } }
     private var favoriteObserver: AnyCancellable?
@@ -40,7 +40,7 @@ final class StatusBarController: NSObject, ObservableObject {
         )
         super.init()
 
-        diagnostics = NotchDiagnostics(manager: manager, spectrum: spectrum)
+        diagnostics = ImmersiveDiagnostics(manager: manager, spectrum: spectrum)
         configureStatusButton()
         statusItemContentView.onMenuAppearanceChange = { [weak self] in
             guard let self else { return }

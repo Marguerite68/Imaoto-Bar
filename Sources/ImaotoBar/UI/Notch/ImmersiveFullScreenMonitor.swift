@@ -1,10 +1,10 @@
 import AppKit
 import Combine
 
-/// Watches only while the notch is requested. Window geometry also covers players
+/// Watches while an immersive panel is requested. Window geometry also covers players
 /// that fill a display without creating a native full-screen Space.
 @MainActor
-final class NotchFullScreenMonitor {
+final class ImmersiveFullScreenMonitor {
     private let detect: () -> Bool
     private let onChange: (Bool) -> Void
     private let workspace: NotificationCenter

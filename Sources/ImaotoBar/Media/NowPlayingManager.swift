@@ -63,10 +63,6 @@ final class NowPlayingManager: ObservableObject {
         }
     }
 
-    func resetScrolling() {
-        scrollResetID = UUID()
-    }
-
     private func receive(_ newMediaInfo: MediaInfo?) {
         guard mediaInfo != newMediaInfo else { return }
 

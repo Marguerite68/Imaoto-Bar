@@ -24,7 +24,7 @@ struct StatusBarPresentation {
         mediaInfo: MediaInfo?,
         displayMode: MenuBarDisplayMode,
         hideStatusItemWhenNoMedia: Bool = false,
-        maximumCharacters: Int = 20,
+        maximumCharacters: Int = MarqueeSettingRange.defaultCharacters,
         scrollingEnabled: Bool = true,
         marqueeMode: MarqueeMode = .loop,
         scrollingSpeed: Double = 28,

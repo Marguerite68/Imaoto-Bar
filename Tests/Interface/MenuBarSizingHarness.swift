@@ -29,6 +29,16 @@ struct MenuBarSizingHarness {
             exit(1)
         }
 
+        let font = NSFont.systemFont(ofSize: MenuBarLayout.fontSize, weight: .medium)
+        for sample in ["", "短标题", "12345678", "1234567🎵尾", String(repeating: "W", count: 50)] {
+            for limit in [8, 20, 30] {
+                let layout = MarqueeMetrics.menuBar(text: sample, maximumCharacters: limit)
+                let width = TextMeasurer.width(of: String(sample.prefix(limit)), font: font)
+                precondition(layout.viewportWidth == min(max(width, 1), MenuBarLayout.maximumTextWidth))
+                precondition(layout.textWidth == TextMeasurer.width(of: sample, font: font))
+            }
+        }
+
         let artworkURL = URL(string: "https://example.com/cover.jpg")!
         let mediaInfo = MediaInfo(
             id: "display-mode-test",
@@ -197,7 +207,7 @@ struct MenuBarSizingHarness {
         let defaultSettings = AppSettings(defaults: isolatedDefaults)
         precondition(defaultSettings.maximumCharacters == 20)
         let limits = MarqueeSettingRange.self
-        for (input, expected) in [(-1, limits.minimumCharacters), (12, 12), (99, limits.maximumCharacters)] {
+        for (input, expected) in [(-1, limits.minimumCharacters), (0, 20), (12, 12), (99, limits.maximumCharacters)] {
             defaultSettings.maximumCharacters = input
             precondition(AppSettings(defaults: isolatedDefaults).maximumCharacters == expected)
         }

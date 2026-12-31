@@ -13,7 +13,7 @@ final class NotchPanel: NSPanel {
     private var transition: Task<Void, Never>?
     private(set) var isPresenting = false
     private(set) var isSuppressedForFullScreen = false
-    private var fullScreenMonitor: NotchFullScreenMonitor?
+    private var fullScreenMonitor: ImmersiveFullScreenMonitor?
     private var outsideClick: Any?
     private var localClick: Any?
     private let manager: NowPlayingManager
@@ -74,7 +74,7 @@ final class NotchPanel: NSPanel {
                     self.resizeStrip(titleWidth: width)
                 }
         }
-        fullScreenMonitor = NotchFullScreenMonitor(camera: layout.camera, detect: fullScreenCheck) { [weak self] hidden in
+        fullScreenMonitor = ImmersiveFullScreenMonitor(camera: layout.camera, detect: fullScreenCheck) { [weak self] hidden in
             self?.setFullScreenSuppressed(hidden)
         }
     }

@@ -3,7 +3,7 @@ import Combine
 
 // Opt-in counters for profiling the signed app. No track details or audio samples.
 @MainActor
-final class NotchDiagnostics {
+final class ImmersiveDiagnostics {
     private var observers = Set<AnyCancellable>()
     private var frames = 0
 

@@ -312,8 +312,7 @@ struct DisplayPreferencesView: View {
 
     private var isMaximumCharactersInputValid: Bool {
         guard let value = Int(maximumCharactersInput) else { return false }
-        return (MarqueeSettingRange.minimumCharacters...MarqueeSettingRange.maximumCharacters)
-            .contains(value)
+        return MarqueeSettingRange.characterRange.contains(value)
     }
 
     private func clearMaximumCharactersFocus() {
@@ -325,8 +324,7 @@ struct DisplayPreferencesView: View {
 
     private func applyValidMaximumCharacters(_ input: String) {
         guard settings.presentationMode == .classic, let value = Int(input),
-              (MarqueeSettingRange.minimumCharacters...MarqueeSettingRange.maximumCharacters)
-                .contains(value) else { return }
+              MarqueeSettingRange.characterRange.contains(value) else { return }
         settings.maximumCharacters = value
     }
 
@@ -336,22 +334,15 @@ struct DisplayPreferencesView: View {
             return
         }
         let enteredValue = Int(maximumCharactersInput) ?? settings.maximumCharacters
-        let clampedValue = min(
-            max(enteredValue, MarqueeSettingRange.minimumCharacters),
-            MarqueeSettingRange.maximumCharacters
-        )
-        settings.maximumCharacters = clampedValue
-        maximumCharactersInput = String(clampedValue)
+        setMaximumCharacters(enteredValue)
     }
 
     private func adjustMaximumCharacters(by delta: Int) {
-        let newValue = min(
-            max(
-                settings.maximumCharacters + delta,
-                MarqueeSettingRange.minimumCharacters
-            ),
-            MarqueeSettingRange.maximumCharacters
-        )
+        setMaximumCharacters(settings.maximumCharacters + delta)
+    }
+
+    private func setMaximumCharacters(_ value: Int) {
+        let newValue = MarqueeSettingRange.clampedCharacters(value)
         settings.maximumCharacters = newValue
         maximumCharactersInput = String(newValue)
     }

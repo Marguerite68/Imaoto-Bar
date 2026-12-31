@@ -23,35 +23,20 @@ extension MenuBarFontWeight {
 struct MarqueeMetrics {
     let textWidth: CGFloat
     let viewportWidth: CGFloat
-    let travelDistance: CGFloat
-
-    var needsScrolling: Bool {
-        travelDistance > 0.5
-    }
 
     static func menuBar(
         text: String,
-        maximumCharacters: Int = 20,
+        maximumCharacters: Int = MarqueeSettingRange.defaultCharacters,
         fontWeight: MenuBarFontWeight = .medium
     ) -> MarqueeMetrics {
-        let textWidth = TextMeasurer.width(
-            of: text,
-            font: .systemFont(ofSize: MenuBarLayout.fontSize, weight: fontWeight.nsWeight)
-        )
-        let prefix = String(text.prefix(maximumCharacters))
-        let limitedWidth = TextMeasurer.width(
-            of: prefix,
-            font: .systemFont(ofSize: MenuBarLayout.fontSize, weight: fontWeight.nsWeight)
-        )
-        let hasOverflow = text.count > maximumCharacters
-        let desiredWidth = hasOverflow ? limitedWidth : textWidth
+        let font = NSFont.systemFont(ofSize: MenuBarLayout.fontSize, weight: fontWeight.nsWeight)
+        let textWidth = TextMeasurer.width(of: text, font: font)
+        let desiredWidth = text.count > maximumCharacters
+            ? TextMeasurer.width(of: String(text.prefix(maximumCharacters)), font: font)
+            : textWidth
         let viewportWidth = min(max(desiredWidth, 1), MenuBarLayout.maximumTextWidth)
 
-        return MarqueeMetrics(
-            textWidth: textWidth,
-            viewportWidth: viewportWidth,
-            travelDistance: hasOverflow ? max(0, textWidth - viewportWidth) : 0
-        )
+        return MarqueeMetrics(textWidth: textWidth, viewportWidth: viewportWidth)
     }
 }
 

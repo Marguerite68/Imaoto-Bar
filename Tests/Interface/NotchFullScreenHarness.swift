@@ -14,38 +14,38 @@ struct NotchFullScreenHarness {
 
     static func testGeometry() {
         let screen = CGRect(x: -1470, y: -176, width: 1470, height: 956)
-        precondition(NotchFullScreenMonitor.quartzFrame(
+        precondition(ImmersiveFullScreenMonitor.quartzFrame(
             CGRect(x: -1470, y: 120, width: 1470, height: 956), primaryTop: 900) == screen)
-        precondition(NotchFullScreenMonitor.windowCoversScreen(screen, screen: screen, topInset: 32))
-        precondition(NotchFullScreenMonitor.windowCoversScreen(
+        precondition(ImmersiveFullScreenMonitor.windowCoversScreen(screen, screen: screen, topInset: 32))
+        precondition(ImmersiveFullScreenMonitor.windowCoversScreen(
             CGRect(x: -1470, y: -144, width: 1470, height: 924), screen: screen, topInset: 32))
         // A maximized window leaves the Dock; a regular window leaves the menu bar.
-        precondition(!NotchFullScreenMonitor.windowCoversScreen(
+        precondition(!ImmersiveFullScreenMonitor.windowCoversScreen(
             CGRect(x: -1470, y: -144, width: 1470, height: 880), screen: screen, topInset: 32))
-        precondition(!NotchFullScreenMonitor.windowCoversScreen(
+        precondition(!ImmersiveFullScreenMonitor.windowCoversScreen(
             CGRect(x: -1470, y: -119, width: 1470, height: 899), screen: screen, topInset: 32))
-        precondition(!NotchFullScreenMonitor.windowCoversScreen(
+        precondition(!ImmersiveFullScreenMonitor.windowCoversScreen(
             CGRect(x: 0, y: 0, width: 1600, height: 900), screen: screen, topInset: 32))
         var info: [String: Any] = [kCGWindowLayer as String: 0, kCGWindowAlpha as String: 1.0,
                                    kCGWindowBounds as String: screen.dictionaryRepresentation]
-        precondition(NotchFullScreenMonitor.isFullScreenWindow(info, screen: screen, topInset: 32))
+        precondition(ImmersiveFullScreenMonitor.isFullScreenWindow(info, screen: screen, topInset: 32))
         info[kCGWindowLayer as String] = Int(CGWindowLevelForKey(.floatingWindow))
-        precondition(NotchFullScreenMonitor.isFullScreenWindow(info, screen: screen, topInset: 32))
+        precondition(ImmersiveFullScreenMonitor.isFullScreenWindow(info, screen: screen, topInset: 32))
         info[kCGWindowLayer as String] = 20
-        precondition(!NotchFullScreenMonitor.isFullScreenWindow(info, screen: screen, topInset: 32))
+        precondition(!ImmersiveFullScreenMonitor.isFullScreenWindow(info, screen: screen, topInset: 32))
         info[kCGWindowLayer as String] = 0
         info[kCGWindowAlpha as String] = 0.0
-        precondition(!NotchFullScreenMonitor.isFullScreenWindow(info, screen: screen, topInset: 32))
+        precondition(!ImmersiveFullScreenMonitor.isFullScreenWindow(info, screen: screen, topInset: 32))
         let menu: [String: Any] = [kCGWindowLayer as String: 26, kCGWindowAlpha as String: 0.0,
                                    kCGWindowBounds as String: CGRect(x: screen.minX, y: screen.minY,
                                                                      width: screen.width, height: 37).dictionaryRepresentation]
-        let inset = NotchFullScreenMonitor.topInset(screen: screen, cameraHeight: 32, windows: [menu])
+        let inset = ImmersiveFullScreenMonitor.topInset(screen: screen, cameraHeight: 32, windows: [menu])
         precondition(inset == 37)
-        precondition(NotchFullScreenMonitor.topInset(screen: screen, cameraHeight: 0, windows: [menu]) == 0)
-        precondition(NotchFullScreenMonitor.windowCoversScreen(
+        precondition(ImmersiveFullScreenMonitor.topInset(screen: screen, cameraHeight: 0, windows: [menu]) == 0)
+        precondition(ImmersiveFullScreenMonitor.windowCoversScreen(
             CGRect(x: screen.minX, y: screen.minY + 37, width: screen.width, height: screen.height - 37),
             screen: screen, topInset: inset))
-        precondition(!NotchFullScreenMonitor.windowCoversScreen(
+        precondition(!ImmersiveFullScreenMonitor.windowCoversScreen(
             CGRect(x: screen.minX, y: screen.minY + 38, width: screen.width, height: screen.height - 38),
             screen: screen, topInset: inset))
         print("PASS: full-screen geometry, camera exclusion, offset displays, maximized windows and system overlays")
@@ -55,9 +55,9 @@ struct NotchFullScreenHarness {
         let workspace = NotificationCenter()
         var fullScreen = true
         var changes: [Bool] = []
-        weak var released: NotchFullScreenMonitor?
+        weak var released: ImmersiveFullScreenMonitor?
         autoreleasepool {
-            let monitor = NotchFullScreenMonitor(camera: .zero, workspace: workspace,
+            let monitor = ImmersiveFullScreenMonitor(camera: .zero, workspace: workspace,
                                                 detect: { fullScreen }, onChange: { changes.append($0) })
             released = monitor
             monitor.start()
