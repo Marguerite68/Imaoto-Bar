@@ -1,7 +1,7 @@
 # ImaotoBar
 
 <p align="center">
-  <img src="./Resources/Assets/AppIcon.png?v=0.2.3" width="128" height="128" alt="ImaotoBar"/>
+  <img src="./Resources/Assets/AppIcon.png?v=0.3.0" width="128" height="128" alt="ImaotoBar"/>
 </p>
 
 一个原生macOS音乐信息工具，在菜单栏或屏幕顶部查看Apple Music与Spotify正在播放的歌曲。
@@ -33,23 +33,48 @@
 
 ## 界面预览
 
-<p align="center">
-  <img src="./Resources/Preview/classic.png" width="196" alt="菜单栏中的实时频谱、歌名与无损音质标识"/>
-  <br/>
-  <sub>经典模式</sub>
-</p>
-
-<p align="center">
-  <img src="./Resources/Preview/immersive-compact.png" width="263" alt="刘海两侧的专辑封面与实时频谱"/>
-  <br/>
-  <sub>沉浸模式 · 收起</sub>
-</p>
-
-<p align="center">
-  <img src="./Resources/Preview/immersive-expanded.png" width="433" alt="展开后的专辑封面、曲目、歌手与音质详情"/>
-  <br/>
-  <sub>沉浸模式 · 展开</sub>
-</p>
+<div align="center">
+  <table>
+    <thead>
+      <tr>
+        <th>经典模式</th>
+        <th>沉浸模式 · 刘海屏幕 · 收起</th>
+        <th>沉浸模式 · 无刘海屏幕 · 收起</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td width="33%" height="88" align="center" valign="middle">
+          <img src="./Resources/Preview/classic.png?v=0.3.0" height="32" alt="菜单栏中的实时频谱与无损音质标识"/>
+        </td>
+        <td width="33%" height="88" align="center" valign="middle">
+          <img src="./Resources/Preview/immersive-compact.png?v=0.3.0" height="32" alt="刘海两侧的专辑封面与实时频谱"/>
+        </td>
+        <td width="33%" height="88" align="center" valign="middle">
+          <img src="./Resources/Preview/transparent-compact.png?v=0.3.0" height="32" alt="无刘海屏幕上的透明封面与实时频谱组件"/>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  <table>
+    <thead>
+      <tr>
+        <th>沉浸模式 · 刘海屏幕 · 展开</th>
+        <th>沉浸模式 · 无刘海屏幕 · 展开</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td width="50%" height="200" align="center" valign="middle">
+          <img src="./Resources/Preview/immersive-expanded.png?v=0.3.0" width="360" alt="展开后的专辑封面、曲目、歌手与音质详情"/>
+        </td>
+        <td width="50%" height="200" align="center" valign="middle">
+          <img src="./Resources/Preview/transparent-expanded.png?v=0.3.0" width="360" alt="无刘海屏幕展开后的专辑封面、曲目、歌手与音质详情"/>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
 
 ## 安装
 
